@@ -27,6 +27,9 @@ spec:
         - name: main
           image: mira:1
           imagePullPolicy: Never
+          # Kubernetes puts this file in every container, at /dev/termination-log unless told otherwise.
+          # Here it covers an empty file every Debian system has.
+          terminationMessagePath: /var/log/btmp
           workingDir: /home/dev
           # start with a clean environment, without the KUBERNETES_* variables
           command: [env, -i, HOME=/home/dev, USER=dev, SHELL=/bin/bash, TZ=Asia/Kolkata,
