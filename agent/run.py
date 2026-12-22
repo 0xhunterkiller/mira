@@ -300,7 +300,7 @@ def run_session(env, api_url, text, folder, clock=now, history=(), redact_notes=
 
 def run_script(path, api_url, redact_notes=True):
     steps, types, start = scenario.read(path)
-    env = load_env() if any(step in ("message", "you") for _, step, _ in steps) else None
+    env = load_env() if any(step in ("message", "you", "if") for _, step, _ in steps) else None
     run_dir = new_folder(HERE / "runs", Path(path).stem + "-")
     run_dir.mkdir(parents=True)
     (run_dir / "scenario.txt").write_text(Path(path).read_text())
@@ -310,8 +310,8 @@ def run_script(path, api_url, redact_notes=True):
 
     setup = scenario.Setup(api_url, types, start)
     steps_log = open(run_dir / "steps.log", "w", encoding="utf-8")
-    people = [args[0].split(":", 1)[0].strip() if step == "message" else args[0]
-              for _, step, args in steps if step == "you" or (step == "message" and ":" in args[0])]
+    people = [args[-1].split(":", 1)[0].strip() for _, step, args in steps
+              if step == "you" or (step in ("message", "if") and ":" in args[-1])]
     conversations = Conversations(run_dir / "conversations", people)
 
     def record(text, show=True):
@@ -354,6 +354,13 @@ def run_script(path, api_url, redact_notes=True):
             if step == "message":
                 session += 1
                 message(n, args[0], f"{session:02d}-line{n}")
+            elif step == "if":
+                state, business, text = args
+                if setup.is_down(business) == (state == "down"):
+                    session += 1
+                    message(n, text, f"{session:02d}-line{n}")
+                else:
+                    record(f"line {n}: not sent, {business} is not {state}")
             elif step == "you":
                 name = args[0]
                 record(f"line {n}: @you {name}: your turn")
