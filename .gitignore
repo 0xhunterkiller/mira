@@ -1,0 +1,89 @@
+# --- This project ---
+# secrets
+.env
+*.env
+!.env.example
+# cluster access and downloaded tools
+.kubeconfig
+bin/
+# run output (logs, keys, saved volumes)
+runs/
+# database files, if the service is ever run locally
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Python ---
+# byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+cover/
+
+# type checkers and linters
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+
+# jupyter
+.ipynb_checkpoints
+
+# pyenv / virtual environments
+.python-version
+.venv
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# --- Editors and OS ---
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
