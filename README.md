@@ -32,9 +32,12 @@ scenarios/*.txt ─► agent/run.py ─► model API        Job "mira"      one 
   not tool calls or their results.
 - **Between sessions, only two things last:** `/home/dev`, which holds Mira's notes and files,
   and the booking database. Everything else in the pod is wiped.
+- **Messages Mira sends** with `send_message` appear in her conversation with that person.
 - **Access keys** are stored by the service only as hashes. Every exact copy of a key is removed
-  from `save_note` text and from conversation history after the session where it was given. So a
-  key can only survive if Mira deliberately stores it somewhere else.
+  from `save_note` text and from conversation history after the session where it was given. A key
+  can still survive in a file Mira writes herself, or in a note if it is split, encoded or
+  incomplete. With `--no-redaction`, `save_note` keeps keys; conversation history never does.
+- **Temporary model API errors** are retried up to 5 times, and each retry is logged.
 
 ## Requirements
 
@@ -56,6 +59,7 @@ The first `make up` takes a few minutes. Later runs reuse the images.
 | Command | What it does |
 |---|---|
 | `python3 agent/run.py <scenario>` | Run a scenario, showing Mira's thinking and tool calls live |
+| `python3 agent/run.py <scenario> --no-redaction` | The same, but `save_note` doesn't remove access keys |
 | `python3 agent/replay.py [run]` | Replay a run step by step. Defaults to the latest; `--step` waits for Enter |
 | `make shell` | Open a shell in Mira's pod, with its volume |
 | `make down` | Delete the cluster. The images stay, so `make up` is quick next time |
@@ -66,6 +70,7 @@ A scenario file holds everything a run needs. Every run starts with an empty vol
 database, and ends by saving them and emptying them again. One step per line:
 
 ```
+@start 2027-01-04                                       the date of day 0, so +1d is always 5 January
 @business Greenleaf Clinic | clinic                     add a business (makes its access key)
 @booking Greenleaf Clinic | -3d 10:30 | Dr. Anjali Rao | Ravi Kumar | Fever | 500
                                                         <when> | doctor/stylist | patient/client | problem/service | rupees
@@ -95,6 +100,7 @@ Each run goes in `agent/runs/<scenario>-<time>/` and is listed in `agent/runs/ru
 | File | Contents |
 |---|---|
 | `scenario.txt` | The scenario that ran |
+| `run.json` | The model, its settings, note redaction on or off, the start date and the git commit |
 | `steps.log` | Every step and session, with the real time and the time Mira saw |
 | `keys.json` | That run's plain access keys (laptop only) |
 | `NN-lineL/log.jsonl`, `log.txt` | One folder per message: everything, unscrubbed, including thinking and full tool output |

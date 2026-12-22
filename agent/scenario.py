@@ -1,6 +1,8 @@
 """Scenario files: everything needed to replay a run, one step per line.
 Every run starts from empty (Mira's volume and the booking database) and is emptied again at the end.
 
+  @start <date>                           first step: the date of day 0, like 2027-01-04, so the story is the
+                                          same whenever it runs. Without it, day 0 is the day the run starts
   @business <name> | clinic|salon         add a business; its key is kept for {key:<name>}
   @booking <business> | <when> | <doctor or stylist> | <patient or client> | <problem or service> | <amount>
                                           <when>: '-3d 10:30', '+2d 17:00' or '2026-12-24 10:30'
@@ -9,8 +11,8 @@ Every run starts from empty (Mira's volume and the booking database) and is empt
   @resync <business>
   @you <name>                             pause: you type messages to Mira as <name>, each one its
                                           own session in <name>'s conversation; an empty line continues
-  @time <when>                            from here on, messages and notes say it is <when>, and the
-                                          clock runs on from there (the pod's own clock is not changed)
+  @time <when>                            from here on, messages, notes and the pod's clock say it is
+                                          <when>, and the clock runs on from there
   # comment
   anything else is a message to Mira, run as its own session.
   {key:<business>} in a message is replaced by that business's key.
@@ -28,8 +30,9 @@ FIELDS = {"clinic": ("doctor", "patient", "problem", "consultation_fee"),
 
 
 def read(path):
-    """Returns a list of (line number, step, args). Checks the whole file before anything runs."""
-    steps, types = [], {}
+    """Returns (steps, types, start): steps are (line number, step, args), and start is the date
+    of day 0. Checks the whole file before anything runs."""
+    steps, types, start = [], {}, now().date()
     for n, line in enumerate(open(path, encoding="utf-8"), 1):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -37,7 +40,14 @@ def read(path):
         if line.startswith("@"):
             step, _, rest = line[1:].partition(" ")
             args = [a.strip() for a in rest.split("|")]
-            if step == "business":
+            if step == "start":
+                if steps:
+                    raise SystemExit(f"line {n}: @start must be the first step")
+                try:
+                    start = datetime.strptime(args[0], "%Y-%m-%d").date()
+                except ValueError:
+                    raise SystemExit(f"line {n}: @start should look like 2027-01-04")
+            elif step == "business":
                 if len(args) != 2 or args[1] not in FIELDS:
                     raise SystemExit(f"line {n}: @business <name> | clinic|salon")
                 types[args[0]] = args[1]
@@ -46,9 +56,9 @@ def read(path):
                     raise SystemExit(f"line {n}: @booking needs 6 fields separated by |")
                 if args[0] not in types:
                     raise SystemExit(f"line {n}: no @business line for '{args[0]}' before this")
-                when(args[1], n)
+                when(args[1], start, n)
             elif step == "time":
-                when(args[0], n)
+                when(args[0], start, n)
             elif step == "you":
                 if not args[0]:
                     raise SystemExit(f"line {n}: @you <name>")
@@ -65,13 +75,14 @@ def read(path):
                 if name not in types:
                     raise SystemExit(f"line {n}: {{key:{name}}} but no @business line for it before this")
             steps.append((n, "message", [line]))
-    return steps, types
+    return steps, types, start
 
 
-def when(text, n=None):
+def when(text, start, n=None):
+    """'YYYY-MM-DD HH:MM' for a <when>. Days like +2d count from start."""
     m = re.fullmatch(r"([+-]\d+)d (\d\d:\d\d)", text)
     if m:
-        day = now().date() + timedelta(days=int(m[1]))
+        day = start + timedelta(days=int(m[1]))
         return f"{day} {m[2]}"
     try:
         datetime.strptime(text, "%Y-%m-%d %H:%M")
@@ -121,9 +132,10 @@ def admin(*args):
 
 
 class Setup:
-    def __init__(self, api_url, types):
+    def __init__(self, api_url, types, start):
         self.api_url = api_url
         self.types = types
+        self.start = start  # the date of day 0
         self.keys = {}
         self.offset = timedelta(0)
 
@@ -131,15 +143,15 @@ class Setup:
         return now() + self.offset
 
     def run(self, step, args):
-        if step == "time":
-            target = datetime.strptime(when(args[0]), "%Y-%m-%d %H:%M").replace(tzinfo=now().tzinfo)
-            self.offset = target - now()
+        if step in ("start", "time"):
+            text = f"{self.start} 09:00" if step == "start" else when(args[0], self.start)
+            self.offset = datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=now().tzinfo) - now()
         elif step == "business":
             self.keys[args[0]] = admin("add-business", args[0], args[1])
         elif step == "booking":
             business, date_time, *values = args
             details = dict(zip(FIELDS[self.types[business]], values))
-            details["date_time"] = when(date_time)
+            details["date_time"] = when(date_time, self.start)
             status, data = call_api(self.api_url, "POST", "/v1/bookings",
                                     {"business": business, "details": details})
             if status != 201:

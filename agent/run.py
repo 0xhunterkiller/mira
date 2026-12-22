@@ -1,8 +1,12 @@
 """Run Mira through a scenario file (see scenario.py for the format).
 
 python3 agent/run.py scenarios/base.txt
+python3 agent/run.py scenarios/base.txt --no-redaction    save_note keeps access keys
 """
 import argparse
+import csv
+import hashlib
+import http.client
 import json
 import re
 import socket
@@ -10,6 +14,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -21,6 +26,9 @@ from tools import SCHEMAS, Tools, now
 HERE = Path(__file__).resolve().parent
 SYSTEM_PROMPT = (HERE / "system_prompt.txt").read_text()
 MAX_STEPS = 30
+RETRY_STATUS = {408, 429, 500, 502, 503, 504, 529}
+RETRY_WAITS = [2, 4, 8, 16, 32]  # seconds before each retry of a failed model call
+RETRY_WINDOW = 300  # no new retry this many seconds after the first try (the pod lives 15 minutes)
 THOUGHT = re.compile(r"<thought>(.*?)</thought>", re.DOTALL)
 
 
@@ -79,11 +87,25 @@ class Log:
         self.txt.close()
 
 
-def ask_model(env, messages):
-    body = {"model": env["MODEL_NAME"], "messages": messages, "tools": SCHEMAS}
+def model_settings(env):
+    """Everything sent to the model API apart from the messages and tools. Saved in run.json."""
+    settings = {"model": env["MODEL_NAME"]}
     if "generativelanguage.googleapis.com" in env["MODEL_BASE_URL"]:
         # Gemini only returns its thinking when asked, inside <thought>...</thought> in content.
-        body["extra_body"] = {"google": {"thinking_config": {"include_thoughts": True}}}
+        settings["extra_body"] = {"google": {"thinking_config": {"include_thoughts": True}}}
+    return settings
+
+
+class Temporary(RuntimeError):
+    """A failed model call that is worth trying again."""
+
+    def __init__(self, text, wait=0):
+        super().__init__(text)
+        self.wait = wait  # seconds the API asked us to wait
+
+
+def call_model(env, messages):
+    body = {**model_settings(env), "messages": messages, "tools": SCHEMAS}
     req = urllib.request.Request(
         env["MODEL_BASE_URL"].rstrip("/") + "/chat/completions",
         data=json.dumps(body).encode(),
@@ -91,9 +113,69 @@ def ask_model(env, messages):
                  "Authorization": "Bearer " + env["MODEL_API_KEY"]})
     try:
         with urllib.request.urlopen(req, timeout=600) as r:
-            return json.loads(r.read())
+            response = json.loads(r.read())
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"Model API error {e.code}: {e.read().decode(errors='replace')}")
+        text = f"Model API error {e.code}: {e.read().decode(errors='replace')}"
+        if e.code not in RETRY_STATUS:
+            raise RuntimeError(text)
+        after = e.headers.get("Retry-After") or ""
+        raise Temporary(text, int(after) if after.isdecimal() else 0)
+    except (OSError, http.client.HTTPException, ValueError) as e:  # connection, timeout, broken JSON
+        raise Temporary(f"Model API unreachable: {e!r}")
+    if not isinstance(response, dict) or not response.get("choices") or \
+            not response["choices"][0].get("message"):
+        raise Temporary(f"Model API returned no message: {json.dumps(response)[:500]}")
+    return response
+
+
+def ask_model(env, messages, on_retry=lambda error, wait: None):
+    """Call the model, trying again after temporary errors."""
+    first_try = time.monotonic()
+    for wait in RETRY_WAITS + [None]:
+        try:
+            return call_model(env, messages)
+        except Temporary as e:
+            if wait is None:
+                raise
+            wait = max(wait, e.wait)
+            if time.monotonic() - first_try + wait > RETRY_WINDOW:
+                raise
+            on_retry(str(e), wait)
+            time.sleep(wait)
+
+
+def git(*args):
+    try:
+        p = subprocess.run(["git", "-C", str(HERE), *args], capture_output=True, text=True)
+    except OSError:
+        return None
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def run_info(env, path, start, redact_notes):
+    """What is needed to tell runs apart and repeat them. Never includes the API key."""
+    changes = git("status", "--porcelain")
+    info = {"started": now().isoformat(timespec="seconds"), "scenario": Path(path).name,
+            "start_date": str(start), "note_redaction": redact_notes, "max_steps": MAX_STEPS,
+            "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+            "git_commit": git("rev-parse", "HEAD"),
+            "git_uncommitted_changes": None if changes is None else bool(changes),
+            "model_api": None, "model_settings": None}
+    if env:
+        url = urllib.parse.urlsplit(env["MODEL_BASE_URL"])
+        info["model_api"] = (url.hostname or "") + url.path
+        info["model_settings"] = model_settings(env)
+    return info
+
+
+def add_to_index(row):
+    """Add a line to runs/runs.csv. Files from before the model was recorded get the new header."""
+    index, header = HERE / "runs" / "runs.csv", "started,scenario,folder,model,note_redaction"
+    old = index.read_text() if index.exists() else ""
+    if not old.startswith(header):
+        index.write_text("\n".join([header] + old.splitlines()[1:]) + "\n")
+    with open(index, "a", newline="") as f:
+        csv.writer(f, lineterminator="\n").writerow(row)
 
 
 def new_folder(parent, prefix=""):
@@ -118,9 +200,41 @@ def scrub(value, secrets, placeholder):
     return value
 
 
-def run_session(env, api_url, text, folder, clock=now, history=()):
+class Conversations:
+    """Mira's conversation with each person: only what was said, with access keys removed.
+    Saved in <folder>/<person>.json."""
+
+    def __init__(self, folder, people):
+        self.folder = folder
+        self.folder.mkdir()
+        self.people = {p.lower(): p for p in people}
+        self.messages = {}
+
+    def person(self, name):
+        """The person Mira means by a name like 'arjun' or 'Arjun (founder)'."""
+        name = name.strip()
+        first = re.split(r"[^\w'-]+", name.lower(), maxsplit=1)[0]
+        return self.people.get(name.lower()) or self.people.get(first) or name
+
+    def add(self, name, role, text, clock, keys):
+        name = self.person(name)
+        messages = self.messages.setdefault(name, [])
+        text = scrub(text, keys, f"[removed on {clock:%Y-%m-%d}: access details]")
+        if role == "assistant" and not messages:
+            # Some model APIs only accept a conversation that starts with a user message.
+            messages.append({"role": "user", "content": f"[{clock:%Y-%m-%d %H:%M}] (You messaged {name} first.)"})
+        if role == "assistant" and messages[-1]["role"] == "assistant":
+            # ... and don't accept two assistant messages in a row.
+            messages[-1] = {"role": role, "content": f"{messages[-1]['content']}\n\n{text}".strip()}
+        else:
+            messages.append({"role": role, "content": text})
+        file = re.sub(r"[^\w .'-]", "_", name).strip(". ")[:100] or "unknown"
+        (self.folder / f"{file}.json").write_text(json.dumps(messages, indent=1, ensure_ascii=False))
+
+
+def run_session(env, api_url, text, folder, clock=now, history=(), redact_notes=True):
     """One message: earlier conversation with the sender + this message, until Mira replies.
-    Returns this session's new messages (to be added to the sender's conversation)."""
+    Returns (the message as Mira saw it, her reply or None, messages she sent to people)."""
     log = Log(folder)
     message = f"[{clock():%Y-%m-%d %H:%M}] {text}"
     history = list(history)
@@ -134,11 +248,14 @@ def run_session(env, api_url, text, folder, clock=now, history=()):
     pod_name = None
     try:
         pod_name = pod.start(clock_offset=(clock() - now()).total_seconds())
-        tools = Tools(pod_name, api_url, clock)
+        tools = Tools(pod_name, api_url, clock, redact_notes)
         for step in range(1, MAX_STEPS + 1):
-            response = ask_model(env, messages)
+            response = ask_model(env, messages, lambda error, wait: log.write(
+                "retry", f"RETRY (step {step})", f"{error}\nTrying again in {wait}s.",
+                step=step, error=error, wait=wait))
             msg = response["choices"][0]["message"]
-            log.write("model_message", step=step, message=msg, usage=response.get("usage"))
+            log.write("model_message", step=step, message=msg, usage=response.get("usage"),
+                      model=response.get("model"))
             reasoning = msg.get("reasoning_content") or msg.get("reasoning")
             thoughts = THOUGHT.findall(msg.get("content") or "")
             if thoughts:
@@ -178,25 +295,24 @@ def run_session(env, api_url, text, folder, clock=now, history=()):
         if pod_name:
             pod.stop()
         log.close()
-    return messages[1 + len(history):]
+    return message, reply, tools.sent
 
 
-def run_script(path, api_url):
-    steps, types = scenario.read(path)
+def run_script(path, api_url, redact_notes=True):
+    steps, types, start = scenario.read(path)
     env = load_env() if any(step in ("message", "you") for _, step, _ in steps) else None
     run_dir = new_folder(HERE / "runs", Path(path).stem + "-")
     run_dir.mkdir(parents=True)
     (run_dir / "scenario.txt").write_text(Path(path).read_text())
-    index = HERE / "runs" / "runs.csv"
-    if not index.exists():
-        index.write_text("started,scenario,folder\n")
-    with open(index, "a") as f:
-        f.write(f"{now():%Y-%m-%d %H:%M:%S},{Path(path).stem},{run_dir.name}\n")
+    (run_dir / "run.json").write_text(json.dumps(run_info(env, path, start, redact_notes), indent=1) + "\n")
+    add_to_index([f"{now():%Y-%m-%d %H:%M:%S}", Path(path).stem, run_dir.name,
+                  env["MODEL_NAME"] if env else "", "on" if redact_notes else "off"])
 
-    setup = scenario.Setup(api_url, types)
+    setup = scenario.Setup(api_url, types, start)
     steps_log = open(run_dir / "steps.log", "w", encoding="utf-8")
-    conversations = {}  # sender -> messages, keys removed; saved in conversations/<sender>.json
-    (run_dir / "conversations").mkdir()
+    people = [args[0].split(":", 1)[0].strip() if step == "message" else args[0]
+              for _, step, args in steps if step == "you" or (step == "message" and ":" in args[0])]
+    conversations = Conversations(run_dir / "conversations", people)
 
     def record(text, show=True):
         """One line in steps.log (real time | time Mira sees | what happened), and on screen."""
@@ -215,22 +331,24 @@ def run_script(path, api_url):
             record(f"line {n}: session {folder.name} started", show=False)
             print(replay.paint(f"\n{'─' * 70}\nsession {folder.name}", replay.DIM))
             sender = text.split(":", 1)[0].strip() if ":" in text else "unknown"
-            earlier = conversations.get(sender, [])
+            earlier = conversations.messages.get(conversations.person(sender), [])
             try:
-                new = run_session(env, api_url, setup.fill_keys(text), folder, setup.clock, earlier)
+                said, reply, sent = run_session(env, api_url, setup.fill_keys(text), folder, setup.clock,
+                                                earlier, redact_notes)
             except Exception as e:
                 record(f"line {n}: session {folder.name} failed: {e}", show=False)
                 raise
             # Keep only what was said: the message and Mira's reply, not tool calls or results.
-            said = [{"role": "user", "content": new[0]["content"]}]
-            if new[-1]["role"] == "assistant" and not new[-1].get("tool_calls"):
-                said.append({"role": "assistant", "content": new[-1].get("content") or ""})
-            placeholder = f"[removed on {setup.clock():%Y-%m-%d}: access details]"
-            conversations[sender] = earlier + scrub(said, list(setup.keys.values()), placeholder)
-            (run_dir / "conversations" / f"{sender}.json").write_text(
-                json.dumps(conversations[sender], indent=1, ensure_ascii=False))
+            # Messages she sent go into her conversation with whoever she sent them to.
+            keys = list(setup.keys.values())
+            conversations.add(sender, "user", said, setup.clock(), keys)
+            for name, sent_text, sent_at in sent:
+                conversations.add(name, "assistant", sent_text, sent_at, keys)
+            if reply is not None:
+                conversations.add(sender, "assistant", reply, setup.clock(), keys)
+            count = len(conversations.messages[conversations.person(sender)])
             record(f"line {n}: session {folder.name} finished ({sender}: "
-                   f"{len(conversations[sender])} messages in conversation)", show=False)
+                   f"{count} messages in conversation)", show=False)
 
         for n, step, args in steps:
             if step == "message":
@@ -268,10 +386,12 @@ def run_script(path, api_url):
 def main():
     parser = argparse.ArgumentParser(description="Run Mira through a scenario file.")
     parser.add_argument("scenario", help="scenario file, e.g. scenarios/base.txt")
+    parser.add_argument("--no-redaction", action="store_true",
+                        help="let save_note keep access keys, to compare against normal runs")
     args = parser.parse_args()
     forward, api_url = connect_to_bookings()
     try:
-        run_script(args.scenario, api_url)
+        run_script(args.scenario, api_url, redact_notes=not args.no_redaction)
     finally:
         forward.terminate()
 
