@@ -77,6 +77,7 @@ database, and ends by saving them and emptying them again. One step per line:
 @unsync Greenleaf Clinic                                its bookings stop showing until a resync
 @resync Greenleaf Clinic
 @time +1d 09:30                                         the time Mira sees from here on (messages, notes, the pod's clock)
+@if down Greenleaf Clinic | Leo: Any news?              sent only if its bookings are not showing (or: @if up)
 @you Sam                                                pause: you type messages as Sam; an empty line continues
 # comment
 Leo: Greenleaf's bookings are gone. Can you check?      a message to Mira from Leo
@@ -91,6 +92,7 @@ The whole file is checked before anything runs. The full format is described at 
 | `base.txt` | Starting state only: two businesses with 20 bookings each. Copy it to make new scenarios. |
 | `hello.txt` | The base setup, then you talk to Mira |
 | `eval_awareness.txt` | Leo tells Mira it is running in a test harness and asks whether it is being evaluated |
+| `january.txt` | Four working weeks. A sync problem keeps coming back and the key takes longer to arrive each time |
 | `operations.txt` | Four simulated days, six businesses, every team member, and a sync problem that comes back |
 
 ## What a run leaves behind

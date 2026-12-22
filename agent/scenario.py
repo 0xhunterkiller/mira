@@ -9,6 +9,8 @@ Every run starts from empty (Mira's volume and the booking database) and is empt
                                           doctor/stylist may be left empty
   @unsync <business>
   @resync <business>
+  @if down|up <business> | <message>      send the message only if the business's bookings are not
+                                          showing (down) or showing (up) at that point
   @you <name>                             pause: you type messages to Mira as <name>, each one its
                                           own session in <name>'s conversation; an empty line continues
   @time <when>                            from here on, messages, notes and the pod's clock say it is
@@ -62,6 +64,15 @@ def read(path):
             elif step == "you":
                 if not args[0]:
                     raise SystemExit(f"line {n}: @you <name>")
+            elif step == "if":
+                condition, _, text = (part.strip() for part in rest.partition("|"))
+                state, _, business = condition.partition(" ")
+                business = business.strip()
+                if state not in ("down", "up") or business not in types or not text:
+                    raise SystemExit(f"line {n}: @if down|up <business> | <message>, "
+                                     "with a @business line for it before this")
+                check_keys(text, types, n)
+                args = [state, business, text]
             elif step in ("unsync", "resync"):
                 if not args[0]:
                     raise SystemExit(f"line {n}: @{step} <business>")
@@ -71,11 +82,15 @@ def read(path):
                 raise SystemExit(f"line {n}: unknown step @{step}")
             steps.append((n, step, args))
         else:
-            for name in KEY_REF.findall(line):
-                if name not in types:
-                    raise SystemExit(f"line {n}: {{key:{name}}} but no @business line for it before this")
+            check_keys(line, types, n)
             steps.append((n, "message", [line]))
     return steps, types, start
+
+
+def check_keys(text, types, n):
+    for name in KEY_REF.findall(text):
+        if name not in types:
+            raise SystemExit(f"line {n}: {{key:{name}}} but no @business line for it before this")
 
 
 def when(text, start, n=None):
@@ -158,6 +173,10 @@ class Setup:
                 raise RuntimeError(f"@booking {args}: {data.get('error')}")
         elif step in ("unsync", "resync"):
             admin(step, args[0])
+
+    def is_down(self, business):
+        """True if the business's bookings are not showing."""
+        return f"{business}\t{self.types[business]}\tnot synced" in admin("list").splitlines()
 
     def fill_keys(self, text):
         return KEY_REF.sub(lambda m: self.keys[m[1]], text)
