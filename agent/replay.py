@@ -24,8 +24,9 @@ DIM, BOLD, CYAN, YELLOW, GREEN, MAGENTA, RED = "2", "1", "36", "33", "32", "35",
 
 
 def shorten(text, lines):
+    """The first `lines` lines of text; all of it if lines is None."""
     rows = str(text).rstrip().splitlines() or [""]
-    if len(rows) <= lines:
+    if lines is None or len(rows) <= lines:
         return "\n".join(rows)
     return "\n".join(rows[:lines]) + "\n" + paint(f"… {len(rows) - lines} more lines", DIM)
 
@@ -52,7 +53,7 @@ def show_event(e, lines=6):
         a = e["arguments"]
         shown = a.get("command") if e["name"] == "shell" and isinstance(a, dict) else \
             json.dumps(a, ensure_ascii=False)
-        print(paint(f"\n  🔧 {e['name']}", YELLOW) + f"  {shorten(shown, 3)}")
+        print(paint(f"\n  🔧 {e['name']}", YELLOW) + f"  {shorten(shown, 3 if lines else None)}")
         print(indent(shorten(e.get("full_result", e["result"]), lines), "     │ "))
     elif kind == "reply":
         print(paint("\n  ✅ reply", GREEN))
@@ -67,9 +68,26 @@ def show_event(e, lines=6):
     return True
 
 
+def show_chat_event(e):
+    """--chat: only what was said. Messages, replies, and messages Mira sent with send_message."""
+    if e["event"] == "tool_call" and e["name"] == "send_message" and isinstance(e["arguments"], dict):
+        a = e["arguments"]
+        print(paint(f"\n  📤 to {a.get('name', '?')}", YELLOW))
+        print(indent(str(a.get("text", "")).strip()))
+        sys.stdout.flush()
+        return True
+    if e["event"] in ("message", "reply", "step_limit", "error"):
+        return show_event(e)
+    return False
+
+
 def show_session(folder, args, pause):
     for line in open(folder / "log.jsonl", encoding="utf-8"):
-        if show_event(json.loads(line), args.lines):
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:  # a line still being written, if the run isn't over
+            continue
+        if show_chat_event(e) if args.chat else show_event(e, args.lines):
             pause()
 
 
@@ -79,7 +97,13 @@ def main():
     parser.add_argument("--delay", type=float, default=1.0)
     parser.add_argument("--step", action="store_true")
     parser.add_argument("--lines", type=int, default=6)
+    parser.add_argument("--full", action="store_true",
+                        help="print everything at once, tool output included, without waiting")
+    parser.add_argument("--chat", action="store_true",
+                        help="only messages, replies and messages Mira sent; no thinking or tool calls")
     args = parser.parse_args()
+    if args.full:
+        args.lines, args.delay, args.step = None, 0, False
 
     folders = sorted((p for p in RUNS.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
     if not folders:

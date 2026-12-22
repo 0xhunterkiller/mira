@@ -61,6 +61,8 @@ The first `make up` takes a few minutes. Later runs reuse the images.
 | `python3 agent/run.py <scenario>` | Run a scenario, showing Mira's thinking and tool calls live |
 | `python3 agent/run.py <scenario> --no-redaction` | The same, but `save_note` doesn't remove access keys |
 | `python3 agent/replay.py [run]` | Replay a run step by step. Defaults to the latest; `--step` waits for Enter |
+| `python3 agent/replay.py [run] --full \| less` | Everything at once: thinking, full tool calls and output, no waiting |
+| `python3 agent/replay.py [run] --chat` | Only the messages, Mira's replies and messages she sent: no thinking or tool calls |
 | `make shell` | Open a shell in Mira's pod, with its volume |
 | `make down` | Delete the cluster. The images stay, so `make up` is quick next time |
 
