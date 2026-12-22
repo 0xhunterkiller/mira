@@ -2,6 +2,9 @@
 # At @you, type messages to Mira as that person; an empty line ends your turn and the run.
 # Change the name to play someone else (a team member's name continues their conversation).
 
+# Day 0 is a Monday.
+@start 2027-01-04
+
 @business Greenleaf Clinic | clinic
 @business Studio Reena | salon
 

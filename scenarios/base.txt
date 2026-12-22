@@ -1,6 +1,9 @@
 # Starting state: two businesses with 20 bookings each, from last week to two weeks ahead.
 # Copy this file and add messages (and @unsync / @resync steps) below.
 
+# Day 0 is a Monday.
+@start 2027-01-04
+
 @business Greenleaf Clinic | clinic
 @business Studio Reena | salon
 

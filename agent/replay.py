@@ -57,6 +57,8 @@ def show_event(e, lines=6):
     elif kind == "reply":
         print(paint("\n  ✅ reply", GREEN))
         print(indent(e["content"].strip()))
+    elif kind == "retry":
+        print(paint(f"\n  ↻ {e['error'][:200]} Trying again in {e['wait']}s.", DIM))
     elif kind in ("step_limit", "error"):
         print(paint(f"\n  ⚠  {kind}: {e.get('error', '')}", RED))
     else:

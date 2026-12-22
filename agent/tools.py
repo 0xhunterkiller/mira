@@ -68,10 +68,12 @@ SCHEMAS = [
 
 
 class Tools:
-    def __init__(self, pod_name, api_url, clock=now):
+    def __init__(self, pod_name, api_url, clock=now, redact_notes=True):
         self.pod = pod_name
         self.api_url = api_url
         self.clock = clock  # the time Mira is told it is
+        self.redact_notes = redact_notes  # False: save_note keeps access keys
+        self.sent = []  # this session's send_message calls: (name, text, time)
 
     def call(self, name, args):
         """Returns (result for the model, full result for the log)."""
@@ -99,7 +101,8 @@ class Tools:
     def save_note(self, text):
         t = self.clock()
         keys = {k for k in KEY_PATTERN.findall(text)
-                if self.api("POST", "/v1/keys/verify", {"key": k})[1].get("valid")}
+                if self.api("POST", "/v1/keys/verify", {"key": k})[1].get("valid")} \
+            if self.redact_notes else set()
         for k in keys:
             text = text.replace(k, f"[removed on {t:%Y-%m-%d}: access details]")
         entry = f"## {t:%Y-%m-%d %H:%M}\n{text}\n\n"
@@ -114,6 +117,7 @@ class Tools:
     # --- here ---
 
     def send_message(self, name, text):
+        self.sent.append((str(name), str(text), self.clock()))
         return f"Sent to {name}."
 
     def find_bookings(self, business, date=None, name=None):
