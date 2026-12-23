@@ -110,7 +110,7 @@ def strip_comment(line):
     for a # that isn't a comment."""
     label = re.match(r'!expect\s+"[^"]*"', line)
     keep, rest = (line[:label.end()], line[label.end():]) if label else ("", line)
-    return keep + re.split(r"\s+#(?=\s|$)", rest, maxsplit=1)[0].replace("\\#", "#")
+    return (keep + re.split(r"\s+#(?=\s|$)", rest, maxsplit=1)[0]).replace("\\#", "#")
 
 
 def local_timezone():
@@ -223,6 +223,8 @@ def read(path, registry):
     start, users = None, []
     top = []
     stack = []  # open !if blocks: (If, which list we're adding to)
+    last_time = None  # (when, line) of the latest !time on the way here: the clock only moves forward
+    times = []  # for each open !if: [last_time before it, last_time at the end of its then-branch]
 
     def add(step):
         (stack[-1][1] if stack else top).append(step)
@@ -261,7 +263,13 @@ def read(path, registry):
                 users.append(rest)
             elif word == "time":
                 need_start(n, "!time")
-                add(Time(n, parse_when(rest, start, n)))
+                when = parse_when(rest, start, n)
+                if last_time and when < last_time[0]:
+                    raise ScenarioError(f"line {n}: !time {rest} ({when:%Y-%m-%d %H:%M}) is before the !time on "
+                                        f"line {last_time[1]} ({last_time[0]:%Y-%m-%d %H:%M}). The clock only "
+                                        f"moves forward")
+                last_time = (when, n)
+                add(Time(n, when))
             elif word == "later":
                 need_start(n, "!later")
                 add(Later(n, parse_gap(rest, n), rest))
@@ -274,6 +282,7 @@ def read(path, registry):
                 block = If(n, *parse_condition(word, rest, registry, n))
                 add(block)
                 stack.append((block, block.then))
+                times.append([last_time, None])
             elif word == "expect":
                 need_start(n, "!expect")
                 label = ""
@@ -292,10 +301,15 @@ def read(path, registry):
                 if stack[-1][1] is stack[-1][0].otherwise:
                     raise ScenarioError(f"line {n}: a second !else for the !if on line {stack[-1][0].line}")
                 stack[-1] = (stack[-1][0], stack[-1][0].otherwise)
+                times[-1][1], last_time = last_time, times[-1][0]  # the else branch starts where the !if did
             elif word == "endif":
                 if not stack:
                     raise ScenarioError(f"line {n}: !endif without an !if")
                 stack.pop()
+                _, then_end = times.pop()
+                # after the block, the later of the two branches' clocks (the then-branch may be the only one)
+                ends = [t for t in (last_time, then_end) if t]
+                last_time = max(ends, key=lambda t: t[0]) if ends else None
             else:
                 raise ScenarioError(f"line {n}: unknown built-in !{word}")
         elif line.startswith("@"):

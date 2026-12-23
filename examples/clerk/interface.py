@@ -9,6 +9,10 @@ Conditions:  low_stock <sku>             at or below its reorder level
              moved <sku> | <word>        a stock change for it has this word in its reason
              Use them with !if or !expect, like !expect "nuts added once" stock_is NUT-M10 | 680
 Templates:   {stock:<sku>}               how many are in stock right now
+
+The clerk keeps the whole team's conversation and sends all of it with every message, so a long
+scenario gets slower and costlier as it goes, and could in the end exceed the model's context.
+A week of messages is fine.
 """
 import json
 import subprocess
@@ -48,16 +52,23 @@ def talk(user, text, now):
                                                   "time": now.isoformat(timespec="seconds")}).encode(),
                                  headers={"Content-Type": "application/json"})
     started = time.monotonic()
-    with urllib.request.urlopen(req, timeout=600) as r:
+    # Longer than the clerk can take: up to 20 steps of a 300 s model call and a 30 s tool call each.
+    # A shorter limit could stop the run while the clerk is still working in the background.
+    with urllib.request.urlopen(req, timeout=7200) as r:
         body = json.loads(r.read())
     # The clerk's thinking and tool calls go into chat.jsonl with the reply, and show in replay.
     trace = body.get("trace", [])
+    meta = {"seconds": round(time.monotonic() - started, 1)}
+    if any(t["type"] == "step_limit" for t in trace):
+        # The clerk gave up and answered "Sorry, I couldn't finish that": not a real reply.
+        meta["step_limit"] = True
+        print(f"the clerk hit its step limit answering {user}")
     return mira.Reply(
         body["reply"],
         thinking=[t["text"] for t in trace if t["type"] == "thinking"],
         tool_calls=[mira.ToolCall(t["name"], t["arguments"], t["result"])
                     for t in trace if t["type"] == "tool_call"],
-        meta={"seconds": round(time.monotonic() - started, 1)})
+        meta=meta)
 
 
 # --- lifecycle ---
@@ -70,14 +81,22 @@ def wipe():
 
 @mira.on_start
 def start(run):
-    compose("up", "-d", "--build")
-    for _ in range(60):
+    try:
+        compose("up", "-d", "--build")
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(CLERK + "/healthz", timeout=1)
+                return
+            except OSError:
+                time.sleep(1)
+        raise RuntimeError("The clerk didn't come up.")
+    except Exception:
+        # reset will remove the containers, and their logs with them: keep the logs first.
         try:
-            urllib.request.urlopen(CLERK + "/healthz", timeout=1)
-            return
-        except OSError:
-            time.sleep(1)
-    raise RuntimeError("The clerk didn't come up.")
+            (run.folder / "compose.log").write_text(compose("logs", "--no-color"))
+        except Exception:
+            pass
+        raise
 
 
 @mira.on_end

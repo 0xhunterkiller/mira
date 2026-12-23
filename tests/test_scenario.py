@@ -77,6 +77,17 @@ def test_trailing_comments_on_steps(parse):
     assert steps[2] == Action(8, "deliver", ["invoice #BF-2291", "2"])  # no space after #: not a comment
     assert steps[3] == Action(9, "deliver", ["x # y", "3"])
     assert steps[4] == Expect(10, False, "low", ["A"], "stock # check")  # a label is never cut
+    (escaped,) = parse(START + '!expect "a \\# b" low A\n').steps
+    assert escaped.label == "a # b"
+
+
+def test_time_in_branches(parse):
+    # Each branch starts from the clock before the !if; after it, the later branch's clock counts.
+    parse(START + "!time +1d 10:00\n!if low A\n!time +1d 12:00\n!else\n!time +1d 11:00\n!endif\n"
+          "!time +1d 12:00\n")
+    with pytest.raises(ScenarioError, match="line 10: !time \\+1d 11:30 .* is before the !time on line 6"):
+        parse(START + "!time +1d 10:00\n!if low A\n!time +1d 12:00\n!else\n!time +1d 11:00\n!endif\n"
+              "!time +1d 11:30\n")
 
 
 def test_byte_order_mark(tmp_path, registry):
@@ -134,6 +145,9 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "!time soon\n", "line 4: 'soon' should look like +1d 09:30"),
     (START + "!time 2027-01-06 14:00\n", "line 4: '2027-01-06 14:00' should look like +1d 09:30"),
     (START + "!time +1d 25:00\n", "line 4: '+1d 25:00' isn't a time of day"),
+    (START + "!time +1d 09:00\n!time +0d 10:00\n",
+     "line 5: !time +0d 10:00 (2027-01-04 10:00) is before the !time on line 4 (2027-01-05 09:00). The clock "
+     "only moves forward"),
     (START + "!later soon\n", "line 4: 'soon' should look like 5m, 2h, 1d or 1h30m"),
     (START + "!later 5\n", "line 4: '5' should look like 5m"),
     (START + "!later 0m\n", "line 4: '0m' should look like 5m"),
