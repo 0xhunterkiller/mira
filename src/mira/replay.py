@@ -89,7 +89,7 @@ def line(event):
                 return f"{stamp} {paint(step + ' → ✓', MAGENTA)}"
             failed = f"{step} → ✗ (line {event.get('line')})"
             return f"{stamp} {paint(failed, RED)}"
-        if step.startswith("!time"):
+        if step.startswith(("!time", "!later")):
             return f"{stamp} {paint('⏱ ' + step, DIM)}"
         return f"{stamp} {paint(step, DIM)}"
     if "from" in event:

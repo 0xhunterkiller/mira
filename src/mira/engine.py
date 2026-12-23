@@ -12,14 +12,15 @@ from pathlib import Path
 
 from .output import Output
 from .registry import REGISTRY, Reply, ToolCall
-from .scenario import TEMPLATE, Action, Expect, If, Message, ScenarioError, Time, You, read, template_args
+from .scenario import TEMPLATE, Action, Expect, If, Later, Message, ScenarioError, Time, You, read, template_args
 
 CONSOLE = sys.stdout
 CURRENT = None  # the Run in progress, for mira.now() and mira.log()
 
 
 class Clock:
-    """The scenario's time: set by !start_time and !time, and running on in real time from there."""
+    """The scenario's time: set by !start_time, moved forward by !time and !later, and running on in
+    real time from there."""
 
     def __init__(self, start):
         self.zone = start.tzinfo
@@ -196,14 +197,18 @@ class Engine:
                 self.show(line)
                 self.call(f"@{s.name} (line {s.line})", REGISTRY.actions[s.name], *args)
             elif isinstance(s, Time):
-                if s.when < self.clock.now().replace(second=0, microsecond=0):  # scenarios count in minutes
-                    text = (f"!time {s.when:%Y-%m-%d %H:%M} (line {s.line}) is before the scenario's clock, "
-                            f"{self.clock.now():%Y-%m-%d %H:%M}: the clock goes back")
-                    self.out.event(self.clock.now(), warning=text)
+                now = self.clock.now()
+                if s.when < now.replace(second=0, microsecond=0):  # scenarios count in minutes
+                    text = (f"!time {s.when:%Y-%m-%d %H:%M} (line {s.line}) has already passed: the clock is "
+                            f"at {now:%Y-%m-%d %H:%M} and only moves forward, so the run carries on late")
+                    self.out.event(now, warning=text)
                     say(f"⚠ {text}")
-                self.clock.set(s.when)
                 self.step(f"!time {s.when:%Y-%m-%d %H:%M}")
-                self.hook("on_time", self.clock.now())
+                if s.when > now:
+                    self.jump(s.when)
+            elif isinstance(s, Later):
+                self.step(f"!later {s.text}")
+                self.jump(self.clock.now() + s.gap)
             elif isinstance(s, You):
                 self.step(f"!you {s.user}")
                 say(f"Your turn, as {s.user}. An empty line continues the scenario.")
@@ -226,6 +231,11 @@ class Engine:
                 self.expects.append((s.line, s.label or line.removeprefix("!expect "), held))
                 shown = line.replace("!expect", f'!expect "{s.label}"', 1) if s.label else line
                 self.show(f"{shown} → ✓" if held else f"{shown} → ✗ (line {s.line})")
+
+    def jump(self, when):
+        """Move the clock forward to when, and tell the interface."""
+        self.clock.set(when)
+        self.hook("on_time", self.clock.now())
 
     def evaluate(self, word, s):
         """Run an !if or !expect's condition. Returns (the line as run, whether it holds after not)."""

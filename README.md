@@ -50,13 +50,21 @@ Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
 | `!start_time <date> <time> [timezone]` | required, before other steps. The timezone defaults to this machine's |
 | `!user <name>` | declare someone. Only declared users can send messages. A name can't contain `:` `\|` `{` `}` or start with `#` `@` `!` |
 | `<user>: <text>` | a message to the agent |
-| `!time +Nd HH:MM` or `!time <date> <time>` | move the clock. `+Nd` counts days from the start date. The clock runs on in real time between steps, so if a slow reply has already carried it past this time, mira warns (⚠) and sets it back |
+| `!time +Nd HH:MM` | move the clock to a moment: day N from the start date (`+0d` is the start date), at that time. For moments that matter, like "Saturday 17:30" |
+| `!later <gap>` | move the clock on from now: `5m`, `2h`, `1d`, `1h30m`. For "a bit later" |
 | `@<action> a \| b` | change the world around the agent, through one of the interface's actions. The agent isn't told |
 | `!if [not] <condition> a \| b` ... `!else` ... `!endif` | run lines only if the interface's condition holds. Blocks can be nested; indentation is up to you |
 | `!expect ["label"] [not] <condition> a \| b` | record whether the interface's condition holds (✓ or ✗) and carry on. The run ends with a table and a score |
 | `!you <user>` | pause and type messages yourself, as that user. An empty line continues |
 
 `@` is always yours; `!` is always mira's. There are no loops.
+
+The clock starts at `!start_time` and only moves forward. While the agent answers, it runs on in
+real time, so a slow reply makes the next line a little later, as it would in real life. `!later`
+counts from when the reply came back (`call_agent` returned), so it can never land in the past.
+A `!time` can: if a slow reply has already carried the clock past it, the run carries on late and
+mira warns (⚠). Each jump calls the interface's `on_time`. `call_agent` should return when the
+agent has finished, not just when it first answers.
 
 Actions and messages do different jobs. An action changes the world directly and never talks to
 the agent: stock gets damaged, a delivery arrives that nobody mentions, a service goes down. A
@@ -136,7 +144,7 @@ def start(run): ...                    # bring the agent up
 @mira.on_end
 def save(run): ...                     # save state into run.folder (runs even if the run fails, once on_start finished)
 @mira.on_time
-def tick(now): ...                     # the clock moved: tell the agent, if it can be told
+def tick(now): ...                     # the clock jumped (start, !time, !later): tell the agent
 
 mira.run()
 ```

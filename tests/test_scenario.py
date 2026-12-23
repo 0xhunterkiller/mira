@@ -1,8 +1,10 @@
 """Reading scenario files: the tree it builds, and the errors it catches before anything runs."""
+from datetime import timedelta
+
 import pytest
 
 from mira.registry import Registry
-from mira.scenario import Action, Expect, If, Message, ScenarioError, Time, You, read
+from mira.scenario import Action, Expect, If, Later, Message, ScenarioError, Time, You, read
 
 START = "!start_time 2027-01-04 09:00 Asia/Kolkata\n!user Priya\n!user Ravi\n"
 
@@ -93,10 +95,13 @@ def test_message_text_can_contain_colons(parse):
     assert s.steps[0].text == "at 10:30: call me"
 
 
-def test_absolute_time_and_default_timezone(parse):
-    s = parse("!start_time 2027-01-04 09:00\n!time 2027-02-01 08:15\n")
+def test_default_timezone_and_later(parse):
+    s = parse("!start_time 2027-01-04 09:00\n!time +28d 08:15\n!later 5m\n!later 1d2h\n!later 1h30m\n")
     assert s.start.tzinfo is not None
-    assert s.steps[0].when.strftime("%Y-%m-%d %H:%M") == "2027-02-01 08:15"
+    time, five, day, half = s.steps
+    assert time.when.strftime("%Y-%m-%d %H:%M") == "2027-02-01 08:15"
+    assert five == Later(3, timedelta(minutes=5), "5m")
+    assert (day.gap, half.gap) == (timedelta(days=1, hours=2), timedelta(hours=1, minutes=30))
 
 
 def test_templates_that_are_fine(parse):
@@ -126,7 +131,14 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "hello there\n", "line 4: not a step or a message"),
     (START + "Priya:\n", "line 4: the message is empty"),
     (START + "!you Sam\n", "line 4: 'Sam' isn't a user"),
-    (START + "!time soon\n", "line 4: 'soon' should look like"),
+    (START + "!time soon\n", "line 4: 'soon' should look like +1d 09:30"),
+    (START + "!time 2027-01-06 14:00\n", "line 4: '2027-01-06 14:00' should look like +1d 09:30"),
+    (START + "!time +1d 25:00\n", "line 4: '+1d 25:00' isn't a time of day"),
+    (START + "!later soon\n", "line 4: 'soon' should look like 5m, 2h, 1d or 1h30m"),
+    (START + "!later 5\n", "line 4: '5' should look like 5m"),
+    (START + "!later 0m\n", "line 4: '0m' should look like 5m"),
+    (START + "!later\n", "line 4: '' should look like 5m"),
+    ("!user Priya\n!later 5m\n", "line 2: !later before !start_time"),
     (START + "!loop 3\n", "line 4: unknown built-in !loop"),
     (START + "@nope\n", "line 4: no @mira.action called 'nope'"),
     (START + "@deliver A\n", "line 4: 'deliver' is given 1 argument(s), but it is <lambda>(sku, qty)"),

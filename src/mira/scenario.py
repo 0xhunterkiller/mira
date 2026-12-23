@@ -6,8 +6,11 @@
   !start_time 2027-01-04 09:00 [Asia/Kolkata]   required, before any message, action or !time.
                                                 The timezone defaults to this machine's
   !user Priya                                   declare a user; only users can send messages
-  !time +1d 09:30                               set the clock: +Nd HH:MM counts days from the start
-                                                date, or give a date: 2027-01-06 14:00
+  !time +1d 09:30                               move the clock to a moment: day N from the start
+                                                date, at HH:MM (the start date is +0d)
+  !later 2h                                     move the clock on by a gap, from now: 5m, 2h, 1d,
+                                                1h30m. The clock only moves forward, and runs on
+                                                in real time while the agent answers
   !you Priya                                    you type messages as Priya; an empty line continues
   !if [not] <condition> [args | ...]            a block, run if the interface's condition says so.
   !else                                         Blocks end at !endif and can be nested; indentation
@@ -62,6 +65,13 @@ class Time:
 
 
 @dataclass
+class Later:
+    line: int
+    gap: timedelta
+    text: str  # as written, like 1h30m
+
+
+@dataclass
 class You:
     line: int
     user: str
@@ -91,7 +101,7 @@ class Scenario:
     path: str
     start: datetime
     users: list
-    steps: list  # Message, Action, Time, You, Expect and If, with If holding its own steps
+    steps: list  # Message, Action, Time, Later, You, Expect and If, with If holding its own steps
 
 
 def strip_comment(line):
@@ -171,14 +181,25 @@ def parse_condition(word, rest, registry, n):
 
 
 def parse_when(text, start, n):
+    """'+Nd HH:MM': day N from the start date, at that time."""
     m = re.fullmatch(r"\+(\d+)d (\d\d):(\d\d)", text)
-    if m:
-        day = start.date() + timedelta(days=int(m[1]))
-        return datetime(day.year, day.month, day.day, int(m[2]), int(m[3]), tzinfo=start.tzinfo)
+    if not m:
+        raise ScenarioError(f"line {n}: '{text}' should look like +1d 09:30: days from the start date, "
+                            f"and the time")
+    day = start.date() + timedelta(days=int(m[1]))
     try:
-        return datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=start.tzinfo)
+        return datetime(day.year, day.month, day.day, int(m[2]), int(m[3]), tzinfo=start.tzinfo)
     except ValueError:
-        raise ScenarioError(f"line {n}: '{text}' should look like +1d 09:30 or 2027-01-06 14:00")
+        raise ScenarioError(f"line {n}: '{text}' isn't a time of day")
+
+
+def parse_gap(text, n):
+    """'5m', '2h', '1d', '1h30m' -> a timedelta, more than zero."""
+    m = re.fullmatch(r"(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?", text)
+    gap = timedelta(days=int(m[1] or 0), hours=int(m[2] or 0), minutes=int(m[3] or 0)) if m else None
+    if not gap:
+        raise ScenarioError(f"line {n}: '{text}' should look like 5m, 2h, 1d or 1h30m")
+    return gap
 
 
 def parse_start(rest, n):
@@ -241,6 +262,9 @@ def read(path, registry):
             elif word == "time":
                 need_start(n, "!time")
                 add(Time(n, parse_when(rest, start, n)))
+            elif word == "later":
+                need_start(n, "!later")
+                add(Later(n, parse_gap(rest, n), rest))
             elif word == "you":
                 need_start(n, "!you")
                 need_user(rest, n)

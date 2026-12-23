@@ -1,4 +1,4 @@
-# !time with days from the start, and with a full date.
+# !time to a moment (days from the start), and !later for a gap from now.
 !start_time 2027-01-04 09:00 UTC
 !user Priya
 
@@ -6,5 +6,7 @@
 Priya: day 0
 !time +1d 10:30
 Priya: day 1
-!time 2027-01-10 16:45
-Priya: a date
+!later 1h30m
+Priya: a bit later
+!time +6d 16:45
+Priya: day 6

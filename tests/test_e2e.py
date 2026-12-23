@@ -131,15 +131,19 @@ def test_templates(run_scenario):
 def test_time(run_scenario):
     r = run_scenario("time.txt")
     replies = [(e["time"], e["text"]) for e in r.chat if e.get("from") == "agent"]
-    assert [t[:16] for t, _ in replies] == ["2027-01-04T09:00", "2027-01-05T10:30", "2027-01-10T16:45"]
+    assert [t[:16] for t, _ in replies] == ["2027-01-04T09:00", "2027-01-05T10:30", "2027-01-05T12:00",
+                                            "2027-01-10T16:45"]
     assert [text for _, text in replies] == ["echo: day 0 @ 09:00", "echo: day 1 @ 10:30",
-                                             "echo: a date @ 16:45"]
-    assert "hook on_time 2027-01-05 10:30" in r.log
-    assert "hook on_time 2027-01-10 16:45" in r.log
-    assert not any("warning" in e for e in r.chat)  # +0d 09:00 right after the start isn't going back
+                                             "echo: a bit later @ 12:00", "echo: day 6 @ 16:45"]
+    # on_time: once at the start and for each jump; +0d 09:00 right after the start isn't one
+    ticks = [l for l in r.log.splitlines() if l.startswith("hook on_time")]
+    assert ticks == ["hook on_time 2027-01-04 09:00", "hook on_time 2027-01-05 10:30",
+                     "hook on_time 2027-01-05 12:00", "hook on_time 2027-01-10 16:45"]
+    assert "!later 1h30m" in r.steps()
+    assert not any("warning" in e for e in r.chat)
 
 
-def test_clock_going_back_warns_and_carries_on(run_scenario):
+def test_clock_never_goes_back(run_scenario):
     r = run_scenario("""!start_time 2027-01-04 09:00 UTC
 !user Priya
 !time +1d 10:30
@@ -149,10 +153,12 @@ Priya: earlier
 """)
     assert r.code == 0, r.screen
     warnings = [e["warning"] for e in r.chat if "warning" in e]
-    assert warnings == ["!time 2027-01-05 09:00 (line 5) is before the scenario's clock, 2027-01-05 10:30: "
-                        "the clock goes back"]
+    assert warnings == ["!time 2027-01-05 09:00 (line 5) has already passed: the clock is at "
+                        "2027-01-05 10:30 and only moves forward, so the run carries on late"]
     assert "⚠ !time 2027-01-05 09:00 (line 5)" in r.screen
-    assert ("Priya", "agent", "earlier") in r.messages()
+    # Priya's second message carries on at 10:30, not back at 09:00, and on_time isn't called for it
+    assert [m["time"][:16] for m in r.chat if m.get("text") == "earlier"] == ["2027-01-05T10:30"]
+    assert [l for l in r.log.splitlines() if l.startswith("hook on_time")][-1] == "hook on_time 2027-01-05 10:30"
     p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     assert "⚠ !time 2027-01-05 09:00 (line 5)" in p.stdout
