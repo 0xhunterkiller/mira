@@ -2,7 +2,7 @@
 import pytest
 
 from mira import registry
-from mira.registry import Registry, Reply, Secret, accepts, describe
+from mira.registry import Registry, Reply, accepts, describe
 
 
 @pytest.fixture(autouse=True)
@@ -43,23 +43,6 @@ def test_hook_twice_is_an_error(monkeypatch):
     with pytest.raises(TypeError, match="Two @reset functions: one and two"):
         @registry.reset
         def two(): ...
-
-
-def test_secret_is_a_string():
-    s = Secret("unit-secret-1")
-    assert s == "unit-secret-1" and isinstance(s, str) and isinstance(s, Secret)
-
-
-def test_secret_is_remembered_when_made():
-    Secret("  unit-secret-2 ")
-    assert {"  unit-secret-2 ", "unit-secret-2"} <= registry.SECRETS
-
-
-def test_empty_secret_is_not_remembered():
-    before = set(registry.SECRETS)
-    Secret("")
-    Secret("   ")
-    assert registry.SECRETS == before
 
 
 @pytest.mark.parametrize("field", ["sent", "thinking", "tool_calls"])

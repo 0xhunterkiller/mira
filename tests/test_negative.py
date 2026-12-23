@@ -132,18 +132,6 @@ def talk(user, text, now): sys.exit(3)
     assert hooks(f) == ["reset", "on_start", "on_end", "reset"]
 
 
-def test_secret_in_an_error_is_hidden_on_screen(tmp_path):
-    body = """
-KEY = mira.Secret("sk-live-123456")
-@mira.call_agent
-def talk(user, text, now): raise RuntimeError(f"401 for key {KEY}")
-"""
-    code, screen, f = run(tmp_path, body, START + "P: hi\n")
-    assert code == 1
-    assert "401 for key [secret]" in screen and "sk-live-123456" not in screen
-    assert "sk-live-123456" not in (f / "chat.jsonl").read_text() + (f / "interface.log").read_text()
-
-
 def test_ctrl_c(tmp_path):
     # !you waits for typing; Ctrl-C there must still run on_end and reset.
     iface, s = write(tmp_path, AGENT + HOOKS, START + "P: before\n!you P\nP: never\n")
@@ -203,13 +191,13 @@ def test_template_must_return_str(tmp_path, value):
     body = AGENT + HOOKS + f"@mira.template\ndef stock(): return {value}\n"
     code, screen, f = run(tmp_path, body, START + "P: there are {stock}\nP: never\n")
     assert code == 1
-    assert "template {stock} returned" in screen and "must return str or mira.Secret" in screen
+    assert "template {stock} returned" in screen and "must return str" in screen
     assert "there are" not in (f / "chat.jsonl").read_text()
     assert hooks(f)[-2:] == ["on_end", "reset"]
 
 
-@pytest.mark.parametrize("value", ["'52'", "mira.Secret('k')"])
-def test_template_str_or_secret_is_fine(tmp_path, value):
+@pytest.mark.parametrize("value", ["'52'", "''"])
+def test_template_str_is_fine(tmp_path, value):
     body = AGENT + f"@mira.template\ndef stock(): return {value}\n"
     code, screen, _ = run(tmp_path, body, START + "P: there are {stock}\n")
     assert code == 0, screen

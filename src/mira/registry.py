@@ -2,20 +2,6 @@
 import inspect
 
 HOOKS = ("call_agent", "reset", "on_start", "on_end", "on_time")
-SECRETS = set()  # every Secret's value, so it's hidden wherever it turns up, even inside other text
-
-
-class Secret(str):
-    """A value the agent is sent but that runs never save or show: saved files show [secret].
-    The value is hidden from the moment the Secret is made, wherever it appears, so f"Bearer {key}"
-    is hidden too. A changed copy (key.upper(), key[:4]) is a new string and isn't."""
-
-    def __new__(cls, value):
-        self = super().__new__(cls, value)
-        for v in (str(self), str(self).strip()):
-            if v.strip():  # an empty secret would hide everything
-                SECRETS.add(v)
-        return self
 
 
 class ToolCall:

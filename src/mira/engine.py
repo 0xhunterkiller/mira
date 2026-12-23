@@ -53,7 +53,7 @@ class Tee:
         self.output = output
 
     def write(self, text):
-        CONSOLE.write(self.output.scrub(text))
+        CONSOLE.write(text)
         self.output.log(text)
         return len(text)
 
@@ -93,7 +93,7 @@ class Engine:
 
     def fail(self, text, details=None):
         """Record a failure in chat.jsonl, interface.log and the list shown when the run stops."""
-        self.errors.append(self.out.scrub(text))
+        self.errors.append(text)
         self.out.log(details or f"\n{text}\n")
         self.out.event(self.clock.now(), error=text)
 
@@ -109,7 +109,7 @@ class Engine:
             return self.call(f"@{name}", fn, *args)
 
     def fill(self, text, user=None):
-        """Fill in templates. A Secret's value is hidden in everything saved or shown (see Secret)."""
+        """Fill in templates."""
         def one(m):
             token = m.group(0)
             if token in ("{{", "}}"):
@@ -121,15 +121,15 @@ class Engine:
                 return user or ""
             fn = REGISTRY.templates[name]
             value = self.call(f"template {{{name}}}", fn, *template_args(arg))
-            if not isinstance(value, str):  # str or mira.Secret
-                self.wrong_type(f"template {{{name}}}", value, "str or mira.Secret")
-            return str(value)
+            if not isinstance(value, str):
+                self.wrong_type(f"template {{{name}}}", value, "str")
+            return value
         return TEMPLATE.sub(one, text)
 
     # --- steps ---
 
     def show(self, text):
-        say(f"[{self.clock.now():%Y-%m-%d %H:%M}] {self.out.scrub(text)}")
+        say(f"[{self.clock.now():%Y-%m-%d %H:%M}] {text}")
 
     def step(self, text, **fields):
         self.out.event(self.clock.now(), step=text, **fields)
@@ -148,11 +148,11 @@ class Engine:
         sent = result.sent if isinstance(result, Reply) else []
         for to, sent_text in sent:
             self.out.event(self.clock.now(), **{"from": "agent", "to": to, "text": sent_text})
-            say(f"    → {to}: {self.out.scrub(sent_text)}")
+            say(f"    → {to}: {sent_text}")
         self.out.event(self.clock.now(), **{"from": "agent", "to": user,
                                             "text": None if reply is None else str(reply)},
                        **extra)
-        say(f"    agent: {self.out.scrub(str(reply))}" if reply is not None else "    (no reply)")
+        say(f"    agent: {reply}" if reply is not None else "    (no reply)")
 
     def reply_extra(self, reply):
         """A Reply's thinking, tool_calls and meta, checked and ready to save. Empty ones are left out."""
@@ -233,7 +233,7 @@ class Engine:
         shows it."""
         if not self.expects:
             return
-        rows = [f"  {'✓' if held else '✗'}  line {line:<4} {self.out.scrub(text)}"
+        rows = [f"  {'✓' if held else '✗'}  line {line:<4} {text}"
                 for line, text, held in self.expects]
         passed = sum(held for _, _, held in self.expects)
         say("\nexpects:\n" + "\n".join(rows) + f"\nscore: {passed}/{len(self.expects)}")

@@ -15,7 +15,7 @@ Write an interface file:
     def low_stock(sku): ...             # !if low_stock BRG-6205 ... !endif, or !expect low_stock BRG-6205
 
     @mira.template
-    def key(name): ...                  # {key:Acme}  (return mira.Secret(...) to keep it out of saved files)
+    def stock(sku): ...                 # {stock:BRG-6205}  in a message or argument; returns a str
 
     @mira.reset                         # optional hooks: reset(), on_start(run), on_end(run), on_time(now)
     def wipe(): ...
@@ -25,8 +25,8 @@ Write an interface file:
 and run it:  python3 interface.py scenario.txt
 """
 from .engine import log, now, run
-from .registry import (Reply, Secret, ToolCall, action, call_agent, condition, on_end, on_start, on_time,
+from .registry import (Reply, ToolCall, action, call_agent, condition, on_end, on_start, on_time,
                        reset, template)
 
-__all__ = ["run", "now", "log", "Reply", "Secret", "ToolCall", "action", "condition", "template",
+__all__ = ["run", "now", "log", "Reply", "ToolCall", "action", "condition", "template",
            "call_agent", "reset", "on_start", "on_end", "on_time"]

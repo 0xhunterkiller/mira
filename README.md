@@ -138,7 +138,7 @@ def tick(now): ...                     # the clock moved: tell the agent, if it 
 mira.run()
 ```
 
-- Conditions must return `True` or `False`, templates `str` (or `mira.Secret`), and `call_agent`
+- Conditions must return `True` or `False`, templates `str`, and `call_agent`
   `str`, `None` or `mira.Reply`. Anything else stops the run.
 - `mira.Reply` carries more than the text. Every field except `text` is optional, and all of
   them are saved with the reply in `chat.jsonl` and shown by replay:
@@ -153,13 +153,9 @@ mira.run()
 
   Replay shows thinking (🧠) and tool calls (🔧) above the reply, and `meta` as `key=value`
   below it. Thinking and tool calls are shown as two groups, not interleaved.
-- `mira.Secret("...")` is sent to the agent as it is, but replaced by `[secret]` in everything
-  mira saves and shows. The value is hidden from the moment the Secret is made, also inside other
-  text, so a template can return `f"Bearer {mira.Secret(key)}"`. A changed copy, like
-  `key.upper()` or `key[:4]`, is a new string and isn't hidden. When the run ends, mira also
-  hides secrets in every other text file in the run folder: the `interface.py` copy and whatever
-  `on_end` saved (the agent's memory will often hold the real value). Binary files, like a
-  database, are left as they are, so save state as text.
+- A run saves everything the agent saw, as it is. Don't give the agent real credentials through
+  a scenario: your world can accept made-up ones. Keys your interface or agent needs (a model API
+  key) belong in `.env` or the environment, which runs never copy.
 - `thinking`, `tool_calls` and `sent` must be lists; a single string is refused.
 - `mira.now()` is the scenario time, and `mira.log(...)` writes to the run's `interface.log`.
   So does `print` inside interface functions, and mira adds the traceback when one fails. Nothing

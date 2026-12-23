@@ -9,12 +9,9 @@ Messages:   containing "fail"     → call_agent raises
             anything else         → replies "echo: <text> @ <HH:MM>"
 Actions:    @set <flag> | <value>      @boom (raises)
 Conditions: !if flag <flag> | <value>  true if the flag has that value
-Templates:  {flag:<name>}  {secret:<name>} (a Secret)  {bearer:<name>} (a plain str holding a Secret)
-            {join:<a> | <b>}  {nothing}
+Templates:  {flag:<name>}  {join:<a> | <b>}  {nothing}
 Hooks:      all of them; each writes a line to interface.log
 """
-import os
-
 import mira
 
 flags = {}
@@ -23,9 +20,6 @@ flags = {}
 @mira.call_agent
 def talk(user, text, now):
     print(f"agent got from {user}: {text}")
-    if os.environ.get("FAKE_RECEIVED"):  # outside mira's control, so not scrubbed
-        with open(os.environ["FAKE_RECEIVED"], "a") as f:
-            f.write(text + "\n")
     if "fail" in text:
         raise RuntimeError("the agent fell over")
     if "silent" in text:
@@ -67,16 +61,6 @@ def flag(name, value):
 @mira.template(name="flag")
 def flag_value(name):
     return flags.get(name, "")
-
-
-@mira.template
-def secret(name):
-    return mira.Secret(f"s3cr3t-{name}-value")
-
-
-@mira.template
-def bearer(name):
-    return f"Bearer {mira.Secret(f'b34r3r-{name}-value')}"  # a plain str, but the Secret inside is hidden
 
 
 @mira.template

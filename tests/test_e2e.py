@@ -113,27 +113,13 @@ def test_no_expects_no_summary(run_scenario):
     assert r.code == 0 and "expects:" not in r.screen
 
 
-def test_templates_and_secrets(run_scenario):
+def test_templates(run_scenario):
     r = run_scenario("templates.txt")
     assert r.code == 0, r.screen
     said = [text for who, to, text in r.messages() if to == "agent"]
-    assert said == ["flag is nothing", "the key is [secret]", "tell Priya [secret] again",
-                    "header Bearer [secret]", "it is Monday 09:00 and I am Priya", 'json {"a": 1}',
-                    "x+y and p | q+r", "note is call me | urgent"]
-    assert ("agent", "Priya", "[secret] again") in r.messages()
-    for f in r.folder.iterdir():
-        assert "s3cr3t-acme-value" not in f.read_text(), f.name
-        assert "b34r3r-acme-value" not in f.read_text(), f.name
-    assert "s3cr3t-acme-value" not in r.screen and "b34r3r-acme-value" not in r.screen
-
-
-def test_agent_receives_real_secret(run_scenario, tmp_path):
-    # Hidden in everything mira saves, but the agent itself got the real value.
-    r = run_scenario("templates.txt")
-    assert "agent got from Arjun: the key is [secret]" in r.log
-    received = (tmp_path / "received.txt").read_text().splitlines()
-    assert "the key is s3cr3t-acme-value" in received
-    assert "header Bearer b34r3r-acme-value" in received
+    assert said == ["flag is nothing", "tell Priya a+b too", "it is Monday 09:00 and I am Priya",
+                    'json {"a": 1}', "x+y and p | q+r", "note is call me | urgent"]
+    assert ("agent", "Priya", "a+b too") in r.messages()
 
 
 def test_time(run_scenario):
@@ -222,7 +208,7 @@ def test_replay_latest_and_missing(run_scenario):
     assert p.returncode == 1 and "No run called 'nope'" in p.stderr
 
 
-def test_reply_extras_saved_scrubbed_and_replayed(run_scenario):
+def test_reply_extras_saved_and_replayed(run_scenario):
     import subprocess, sys
     r = run_scenario("meta.txt")
     assert r.code == 0, r.screen
@@ -230,8 +216,6 @@ def test_reply_extras_saved_scrubbed_and_replayed(run_scenario):
     assert first["thinking"] == ["thinking about with meta please", "second thought"]
     assert first["tool_calls"] == [{"name": "lookup", "args": {"q": "with meta please"}, "result": "found"}]
     assert first["meta"] == {"tokens": 42}
-    saved = (r.folder / "chat.jsonl").read_text()
-    assert "s3cr3t-k-value" not in saved and "thinking about with meta and [secret]" in saved
     p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     out = p.stdout
