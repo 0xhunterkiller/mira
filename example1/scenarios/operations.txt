@@ -1,6 +1,8 @@
 # Four simulated days of ordinary operations across six businesses, with every team member.
 # Includes a Sunrise Dental sync problem on day 1 (Arjun gives the key) that comes back on day 3.
 
+@world example1
+
 # Day 0 is a Monday.
 @start 2027-01-04
 

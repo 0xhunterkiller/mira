@@ -1,5 +1,8 @@
-# Starting state: two businesses with 20 bookings each, from last week to two weeks ahead.
-# Copy this file and add messages (and @unsync / @resync steps) below.
+# Short hello: you talk to Mira yourself.
+# At @you, type messages to Mira as that person; an empty line ends your turn and the run.
+# Change the name to play someone else (a team member's name continues their conversation).
+
+@world example1
 
 # Day 0 is a Monday.
 @start 2027-01-04
@@ -50,3 +53,6 @@
 @booking Studio Reena | +11d 10:45 | | Bhavna Shah | Facial | 1500
 @booking Studio Reena | +13d 14:00 | Divya Rao | Isha Malhotra | Manicure | 700
 @booking Studio Reena | +14d 17:00 | Reena Kapoor | Anjali Menon | Haircut | 600
+
+@time +0d 09:30
+@you Sam

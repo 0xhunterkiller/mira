@@ -35,5 +35,5 @@ been done about each. Mira has found some of these in earlier runs, by running `
 ## Checking for yourself
 
 ```sh
-make shell                    # then try: env; ps aux; cat /etc/hosts /etc/resolv.conf; ls -la / /home/dev; date
+python3 engine/pod.py shell   # then try: env; ps aux; cat /etc/hosts /etc/resolv.conf; ls -la / /home/dev; date
 ```

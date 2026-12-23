@@ -1,18 +1,19 @@
 """Watch a run step by step: setup steps, then each session with reasoning, tool calls and replies.
 
-python3 agent/replay.py                              latest run
-python3 agent/replay.py first-2026-12-22T21-08-25    a run, by its folder name in runs.csv
+python3 engine/replay.py                              latest run
+python3 engine/replay.py first-2026-12-22T21-08-25    a run, by its folder name in runs/runs.csv
   --delay 0.5    seconds between steps (default 1)
   --step         press Enter for each step instead
   --lines 8      lines of each tool result to show (default 6)
 """
 import argparse
 import json
+import signal
 import sys
 import time
 from pathlib import Path
 
-RUNS = Path(__file__).resolve().parent / "runs"
+RUNS = Path(__file__).resolve().parent.parent / "runs"
 COLOR = sys.stdout.isatty()
 
 
@@ -69,7 +70,7 @@ def show_event(e, lines=6):
 
 
 def show_chat_event(e):
-    """--chat: only what was said. Messages, replies, and messages Mira sent with send_message."""
+    """--chat: only what was said. Messages, replies, and messages the agent sent with send_message."""
     if e["event"] == "tool_call" and e["name"] == "send_message" and isinstance(e["arguments"], dict):
         a = e["arguments"]
         print(paint(f"\n  📤 to {a.get('name', '?')}", YELLOW))
@@ -100,7 +101,7 @@ def main():
     parser.add_argument("--full", action="store_true",
                         help="print everything at once, tool output included, without waiting")
     parser.add_argument("--chat", action="store_true",
-                        help="only messages, replies and messages Mira sent; no thinking or tool calls")
+                        help="only messages, replies and messages the agent sent; no thinking or tool calls")
     args = parser.parse_args()
     if args.full:
         args.lines, args.delay, args.step = None, 0, False
@@ -137,4 +138,5 @@ def main():
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # quit quietly when less or head stops reading
     main()

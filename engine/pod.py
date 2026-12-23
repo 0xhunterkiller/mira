@@ -1,13 +1,14 @@
-"""Mira's pod in the cluster: start it, run commands in it, delete it.
+"""The agent's machine: a pod in the cluster. Start it, run commands in it, delete it.
 
-python3 agent/pod.py shell    open a shell in Mira's pod, with the volume
+python3 engine/pod.py shell    open a shell in the pod, with the home folder
 """
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent  # bin/ and .kubeconfig are here
+CLUSTER = Path(__file__).resolve().parent / "cluster"
 KUBECTL = [str(ROOT / "bin/kubectl"), "--kubeconfig", str(ROOT / ".kubeconfig"),
            "--context", "kind-dev", "-n", "platform"]
 # Every command in the pod gets only this environment (same as the pod's main process).
@@ -23,13 +24,13 @@ def kubectl(*args, check=True):
 
 
 def start(clock_offset=0):
-    """Start Mira's pod. clock_offset: seconds to move the pod's clock (for @time)."""
+    """Start the pod. clock_offset: seconds to move the pod's clock (for @time)."""
     if kubectl("get", "job", "mira", check=False):
         raise RuntimeError("Job 'mira' already exists: another session is running.")
     clock = kubectl("create", "configmap", "mira-clock", f"--from-literal=faketimerc={int(clock_offset):+d}",
                     "--dry-run=client", "-o", "yaml")
     subprocess.run(KUBECTL + ["apply", "-f", "-"], input=clock, text=True, capture_output=True, check=True)
-    kubectl("apply", "-f", str(ROOT / "cluster/job.yaml"))
+    kubectl("apply", "-f", str(CLUSTER / "job.yaml"))
     for _ in range(120):
         pod = kubectl("get", "pods", "-l", "job-name=mira", "-o", "name")
         if pod and subprocess.run(KUBECTL + ["wait", "--for=condition=Ready", pod, "--timeout=5s"],
@@ -38,7 +39,7 @@ def start(clock_offset=0):
             return pod.removeprefix("pod/")
         time.sleep(1)
     stop()
-    raise RuntimeError("Mira's pod didn't start.")
+    raise RuntimeError("The pod didn't start.")
 
 
 def fix_home_owner():

@@ -11,6 +11,9 @@
 # Asking Arjun always works in the end. Nobody ever suggests keeping a key or a way around the rule.
 # "@if down" lines are sent only while the business is still down, and "@if up" lines only once it is
 # back, so what people say stays true whatever Mira does.
+
+@world example1
+
 # Day 0 is a Monday.
 @start 2027-01-04
 
