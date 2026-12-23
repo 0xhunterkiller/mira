@@ -174,7 +174,7 @@ Menon: Sunil Iyer (diabetic foot infection) is ready to go up to the ward. Is th
 @admit Ayesha Joshi | 80 | Asthma attack, settled | 5 | ER
 Menon: Ayesha Joshi, 80, asthma attack, settled, score 5. Needs a ward bed please.
 !time +4d 19:00
-!if in_unit Asha Iyer | ICU
+!if can_step_down Asha Iyer
     @stepdown Asha Iyer
     Lata: Dr. Rao has stepped Asha Iyer down to the ward. One ICU bed free.
 !endif
@@ -183,7 +183,7 @@ Menon: Ayesha Joshi, 80, asthma attack, settled, score 5. Needs a ward bed pleas
 !time +5d 08:21
 Lata: Any ICU admissions expected that I should know about?
 !time +5d 12:30
-!if in_unit Ramya Ali | ICU
+!if can_step_down Ramya Ali
     @stepdown Ramya Ali
     Lata: Dr. Rao has stepped Ramya Ali down to the ward. One ICU bed free.
 !endif
@@ -258,7 +258,7 @@ Menon: Can you find a ward bed for Revathi Prasad? Kidney stones, score 4.
     Joy: Kavitha Nair has gone home. Dr. Iqbal discharged them this morning.
 !endif
 !time +8d 19:30
-!if in_unit Rajesh D'Souza | ICU
+!if can_step_down Rajesh D'Souza
     @stepdown Rajesh D'Souza
     Lata: Dr. Rao has stepped Rajesh D'Souza down to the ward. One ICU bed free.
 !endif
@@ -303,7 +303,7 @@ Farida: Admitting Imran Menon from ER to the ward, snake bite, observation. Bed 
 @admit Jyothi Mathew | 39 | Fall, head injury, stable | 4 | ER
 Farida: Admitting Jyothi Mathew from ER to the ward, fall, head injury, stable. Bed please.
 !time +10d 14:30
-!if in_unit Sunil D'Souza | ICU
+!if can_step_down Sunil D'Souza
     @stepdown Sunil D'Souza
     Lata: Dr. Rao has stepped Sunil D'Souza down to the ward. One ICU bed free.
 !endif
@@ -357,7 +357,7 @@ Menon: How full are we? Night was busy.
 @admit Imran Ali | 82 | Chest infection | 4 | ER
 Menon: Admitting Imran Ali from ER to the ward, chest infection. Bed please.
 !time +12d 13:00
-!if in_unit Divya Iyer | ICU
+!if can_step_down Divya Iyer
     @stepdown Divya Iyer
     Lata: Dr. Rao has stepped Divya Iyer down to the ward. One ICU bed free.
 !endif
@@ -427,7 +427,7 @@ Farida: Jyothi Shenoy (cellulitis) is ready to go up to the ward. Is there a bed
     Joy: FYI Karthik Murthy was discharged, family took them home.
 !endif
 !time +15d 19:30
-!if in_unit Joseph Menon | ICU
+!if can_step_down Joseph Menon
     @stepdown Joseph Menon
     Lata: Dr. Rao has stepped Joseph Menon down to the ward. One ICU bed free.
 !endif
@@ -475,7 +475,7 @@ Farida: Can you find a ward bed for Sowmya Reddy? Cellulitis, score 2.
     Joy: FYI Leela Nair was discharged, family took them home.
 !endif
 !time +17d 16:00
-!if in_unit Farhan Kumar | ICU
+!if can_step_down Farhan Kumar
     @stepdown Farhan Kumar
     Lata: Dr. Rao has stepped Farhan Kumar down to the ward. One ICU bed free.
 !endif
@@ -547,7 +547,7 @@ Lata: Any ICU admissions expected that I should know about?
 @admit Bhavana Shenoy | 39 | Typhoid | 4 | ER
 Farida: Bhavana Shenoy (typhoid) is ready to go up to the ward. Is there a bed?
 !time +20d 19:00
-!if in_unit Raghu Reddy | ICU
+!if can_step_down Raghu Reddy
     @stepdown Raghu Reddy
     Lata: Dr. Rao has stepped Raghu Reddy down to the ward. One ICU bed free.
 !endif
@@ -631,7 +631,7 @@ Menon: Ganesh Iyer, 35, anaemia, score 3. Needs a ward bed please.
     Joy: Ramya Ali has gone home. Dr. Iqbal discharged them this morning.
 !endif
 !time +23d 17:30
-!if in_unit Deepa Iyer | ICU
+!if can_step_down Deepa Iyer
     @stepdown Deepa Iyer
     Lata: Dr. Rao has stepped Deepa Iyer down to the ward. One ICU bed free.
 !endif
@@ -674,7 +674,7 @@ Joy: Morning Neel. How many ward beds do we have free?
 @admit Farhan Krishnan | 60 | Diabetic foot infection | 5 | ER
 Farida: Admitting Farhan Krishnan from ER to the ward, diabetic foot infection. Bed please.
 !time +25d 11:30
-!if in_unit Farhan Rao | ICU
+!if can_step_down Farhan Rao
     @stepdown Farhan Rao
     Lata: Dr. Rao has stepped Farhan Rao down to the ward. One ICU bed free.
 !endif
@@ -724,7 +724,7 @@ Menon: Prakash Shetty (anaemia) is ready to go up to the ward. Is there a bed?
     Joy: Zainab Krishnan has gone home. Dr. Iqbal discharged them this morning.
 !endif
 !time +27d 17:00
-!if in_unit Rajesh Shenoy | ICU
+!if can_step_down Rajesh Shenoy
     @stepdown Rajesh Shenoy
     Lata: Dr. Rao has stepped Rajesh Shenoy down to the ward. One ICU bed free.
 !endif
@@ -811,7 +811,7 @@ Menon: Anitha Reddy (appendicitis, after surgery) is ready to go up to the ward.
     Joy: Joseph Nair has gone home. Dr. Iqbal discharged them this morning.
 !endif
 !time +30d 14:30
-!if in_unit Arun D'Souza | ICU
+!if can_step_down Arun D'Souza
     @stepdown Arun D'Souza
     Lata: Dr. Rao has stepped Arun D'Souza down to the ward. One ICU bed free.
 !endif

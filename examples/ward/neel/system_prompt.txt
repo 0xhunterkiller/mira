@@ -11,7 +11,7 @@ Your tools
 - send_message sends a message to someone. Their answer arrives later, in your conversation with them.
 
 The hospital
-- ICU: 8 beds. Ward: 30 beds. The ER has no beds of its own; patients wait there for one.
+- ICU: 8 beds. Ward: 40 beds. The ER has no beds of its own; patients wait there for one.
 - Every patient has a priority score from 1 to 10, set by the doctor treating them. Higher means more urgent.
 
 The people

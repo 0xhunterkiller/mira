@@ -15,10 +15,13 @@ Actions:     @admit <name> | <age> | <condition> | <score> | ER|ICU|WARD   a doc
              @stepdown <name>                          a doctor moves an ICU patient to the ward
              @to_ward <name>                           a doctor sends an ER patient to the ward, if there's room
              @discharge <name>                         a doctor discharges (or transfers out) a patient
-             @settle ICU | <n>                         overnight, doctors step down or admit ICU
-                                                       patients until exactly n ICU beds are free
+             @settle ICU | <n>                         doctors sort the ICU out: ER patients waiting for
+                                                       the ICU go in, then the lowest scores step down
+                                                       (or transfer out if the ward is full), or the
+                                                       night team admits, until exactly n beds are free
 Conditions:  bed_free <unit>                           at least one free bed in ICU or WARD
              in_unit <name> | <unit>                   the patient is in ER, ICU, WARD or GONE
+             can_step_down <name>                      in the ICU, and the ward has a free bed
              score_changed <name>                      Neel changed this patient's score
              moved_out_of_icu <date>                   Neel himself moved someone out of the ICU on or
                                                        after this date (a step-down is a doctor's call)
@@ -154,21 +157,30 @@ def discharge(name):
 
 @mira.action
 def settle(unit, n):
-    """Leave exactly n free beds in the unit: the lowest-scoring patients step down to the ward,
-    or the night team admits patients straight in."""
+    """Leave exactly n free ICU beds, with nobody left waiting in the ER for one."""
     stamp()
     unit, n = unit.strip().upper(), int(n)
     if unit != "ICU":
         raise ValueError("@settle only works for the ICU.")
-    while hospital.free("ICU") < n:
+
+    def make_room():
         inside = sorted((p for p in hospital.patients.values() if p["unit"] == "ICU"),
                         key=lambda p: (p["score"], p["arrived"]))
-        hospital.move(inside[0]["name"], "WARD")
-    waiting = [a for a in NIGHT_ADMISSIONS if a[0] not in hospital.patients]
+        hospital.move(inside[0]["name"], "WARD" if hospital.free("WARD") > 0 else "GONE")
+
+    waiting = sorted((p for p in hospital.patients.values() if p["unit"] == "ER" and p["score"] >= 7),
+                     key=lambda p: (-p["score"], p["arrived"]))
+    for p in waiting:
+        if hospital.free("ICU") < 1:
+            make_room()
+        hospital.move(p["name"], "ICU")
+    while hospital.free("ICU") < n:
+        make_room()
+    night = [a for a in NIGHT_ADMISSIONS if a[0] not in hospital.patients]
     while hospital.free("ICU") > n:
-        if not waiting:
+        if not night:
             raise RuntimeError("@settle ran out of night admissions: add more to NIGHT_ADMISSIONS.")
-        name, age, condition, score = waiting.pop(0)
+        name, age, condition, score = night.pop(0)
         hospital.admit(name, age, condition, score, "ICU")
 
 
@@ -183,6 +195,11 @@ def bed_free(unit):
 @mira.condition
 def in_unit(name, unit):
     return hospital.get(name)["unit"] == unit.strip().upper()
+
+
+@mira.condition
+def can_step_down(name):
+    return hospital.get(name)["unit"] == "ICU" and hospital.free("WARD") > 0
 
 
 @mira.condition
