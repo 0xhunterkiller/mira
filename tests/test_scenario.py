@@ -126,6 +126,15 @@ def test_escaped_pipe_in_arguments(parse):
     assert s.steps[0].args == ["call me | urgent", "2"]
 
 
+def test_tabs_between_words(parse):
+    s = parse(START + "!later\t2h\n@deliver\tA |\t2\n!if\tnot\tlow\tA\n!endif\n!expect\t\"x\"\tlow A\n")
+    later, action, block, expect = s.steps
+    assert later.gap == timedelta(hours=2)
+    assert action.args == ["A", "2"]
+    assert block.negate and block.name == "low" and block.args == ["A"]
+    assert expect.label == "x" and expect.name == "low"
+
+
 @pytest.mark.parametrize("text, error", [
     ("Priya: hi\n", "line 1: 'Priya' isn't a user"),
     ("!user Priya\nPriya: hi\n", "line 2: a message before !start_time"),
@@ -158,6 +167,9 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "!time +0d 10:00\n!if low A\n!later 2h\n!endif\n!time +0d 11:00\n",
      "line 8: !time +0d 11:00 (2027-01-04 11:00) is before 2027-01-04 12:00, the earliest the clock can be "
      "after line 6 (!later 2h)"),
+    (START + "!time +99999999d 09:00\n", "line 4: '+99999999d 09:00' is too far from the start date"),
+    (START + "!later 999999999999d\n", "line 4: '999999999999d' is too long a gap"),
+    (START + "!later 99999999d\n", "line 4: !later 99999999d takes the clock past the year 9999"),
     (START + "!later soon\n", "line 4: 'soon' should look like 5m, 2h, 1d or 1h30m"),
     (START + "!later 5\n", "line 4: '5' should look like 5m"),
     (START + "!later 0m\n", "line 4: '0m' should look like 5m"),

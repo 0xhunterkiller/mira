@@ -91,6 +91,8 @@ def _hook(hook):
     def decorator(fn=None):
         if fn is None:  # used as @mira.reset()
             return decorator
+        if not callable(fn):
+            raise TypeError(f"@mira.{hook} takes no arguments: write @mira.{hook} above the function.")
         if hook in REGISTRY.hooks:
             old = REGISTRY.hooks[hook]
             raise TypeError(f"Two @{hook} functions: {old.__name__} and {fn.__name__}."

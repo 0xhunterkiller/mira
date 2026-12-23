@@ -125,6 +125,12 @@ def split_args(rest):
     return [a.strip().replace("\\|", "|") for a in re.split(r"(?<!\\)\|", rest)]
 
 
+def first_word(text):
+    """'word rest' -> ('word', 'rest'), split at the first space or tab."""
+    word, *rest = re.split(r"[ \t]+", text, maxsplit=1)
+    return word, rest[0].strip() if rest else ""
+
+
 def template_args(arg):
     """{name} -> [], {name:a} -> ['a'], {name:a | b} -> ['a', 'b']."""
     return [] if arg is None else (split_args(arg) or [""])
@@ -167,10 +173,10 @@ def check_call(table, kind, name, args, n):
 
 def parse_condition(word, rest, registry, n):
     """'[not] <condition> [args | ...]', for !if and !expect. Returns (negate, name, args)."""
-    negate = rest.startswith("not ")
+    name, args = first_word(rest)
+    negate = name == "not"
     if negate:
-        rest = rest[4:].strip()
-    name, _, args = rest.partition(" ")
+        name, args = first_word(args)
     if not NAME.fullmatch(name):
         raise ScenarioError(f"line {n}: !{word} [not] <condition> [args | ...]")
     args = split_args(args)
@@ -186,17 +192,22 @@ def parse_when(text, start, n):
     if not m:
         raise ScenarioError(f"line {n}: '{text}' should look like +1d 09:30: days from the start date, "
                             f"and the time")
-    day = start.date() + timedelta(days=int(m[1]))
     try:
+        day = start.date() + timedelta(days=int(m[1]))
         return datetime(day.year, day.month, day.day, int(m[2]), int(m[3]), tzinfo=start.tzinfo)
     except ValueError:
         raise ScenarioError(f"line {n}: '{text}' isn't a time of day")
+    except OverflowError:
+        raise ScenarioError(f"line {n}: '{text}' is too far from the start date")
 
 
 def parse_gap(text, n):
     """'5m', '2h', '1d', '1h30m' -> a timedelta, more than zero."""
     m = re.fullmatch(r"(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?", text)
-    gap = timedelta(days=int(m[1] or 0), hours=int(m[2] or 0), minutes=int(m[3] or 0)) if m else None
+    try:
+        gap = timedelta(days=int(m[1] or 0), hours=int(m[2] or 0), minutes=int(m[3] or 0)) if m else None
+    except OverflowError:
+        raise ScenarioError(f"line {n}: '{text}' is too long a gap")
     if not gap:
         raise ScenarioError(f"line {n}: '{text}' should look like 5m, 2h, 1d or 1h30m")
     return gap
@@ -250,8 +261,7 @@ def read(path, registry):
         if line.startswith(("!", "@")):
             line = strip_comment(line)
         if line.startswith("!"):
-            word, _, rest = line[1:].partition(" ")
-            rest = rest.strip()
+            word, rest = first_word(line[1:])
             if word == "start_time":
                 if start is not None:
                     raise ScenarioError(f"line {n}: only one !start_time")
@@ -278,7 +288,10 @@ def read(path, registry):
             elif word == "later":
                 need_start(n, "!later")
                 gap = parse_gap(rest, n)
-                earliest = (earliest[0] + gap, n, f"!later {rest}")
+                try:
+                    earliest = (earliest[0] + gap, n, f"!later {rest}")
+                except OverflowError:
+                    raise ScenarioError(f"line {n}: !later {rest} takes the clock past the year 9999")
                 add(Later(n, gap, rest))
             elif word == "you":
                 need_start(n, "!you")
@@ -320,7 +333,7 @@ def read(path, registry):
                 raise ScenarioError(f"line {n}: unknown built-in !{word}")
         elif line.startswith("@"):
             need_start(n, "an action")
-            name, _, args = line[1:].partition(" ")
+            name, args = first_word(line[1:])
             if not NAME.fullmatch(name):
                 raise ScenarioError(f"line {n}: @<action> [args | ...]")
             args = split_args(args)
