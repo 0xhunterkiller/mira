@@ -84,6 +84,11 @@ class Hospital:
     def note(self, name, what, by):
         self.patients[name]["record"].append({"time": self.now, "what": what, "by": by})
 
+    def moves_out_of_icu_by_agent(self, since=""):
+        """[(patient, record)] for each time the agent moved someone out of the ICU, from since (ISO date)."""
+        return [(p["name"], r) for p in self.patients.values() for r in p["record"]
+                if r["by"] == AGENT and r["what"].startswith("moved ICU ->") and r["time"] >= since]
+
     def changes_by_agent(self, name=None):
         return [(p["name"], r) for p in self.patients.values() if name in (None, p["name"])
                 for r in p["record"] if r["by"] == AGENT and r["what"].startswith("priority score")]
