@@ -1,8 +1,10 @@
 """Reading scenario files: the tree it builds, and the errors it catches before anything runs."""
+from datetime import timedelta
+
 import pytest
 
 from mira.registry import Registry
-from mira.scenario import Action, Expect, If, Message, ScenarioError, Time, You, read
+from mira.scenario import Action, Expect, If, Later, Message, ScenarioError, Time, You, read
 
 START = "!start_time 2027-01-04 09:00 Asia/Kolkata\n!user Priya\n!user Ravi\n"
 
@@ -62,11 +64,37 @@ def test_expect(parse):
     first, block = s.steps
     assert first == Expect(4, False, "low", ["A"])
     assert block.then == [Expect(6, True, "low", ["{stock:B}"])]
+    (labelled,) = parse(START + '!expect "nuts counted once" not low A\n').steps
+    assert labelled == Expect(4, True, "low", ["A"], "nuts counted once")
 
 
-def test_expect_label(parse):
-    (step,) = parse(START + '!expect "nuts counted once" not low A\n').steps
-    assert step == Expect(4, True, "low", ["A"], "nuts counted once")
+def test_trailing_comments_on_steps(parse):
+    steps = parse(START + "@deliver A | 3  # three of them\n!if low A # check\nPriya: order #1 # stays\n"
+                  "!endif   # done\n@deliver invoice #BF-2291 | 2\n@deliver x \\# y | 3\n"
+                  '!expect "stock # check" low A # trailing\n').steps
+    assert steps[0] == Action(4, "deliver", ["A", "3"])
+    assert steps[1].args == ["A"] and steps[1].then == [Message(6, "Priya", "order #1 # stays")]
+    assert steps[2] == Action(8, "deliver", ["invoice #BF-2291", "2"])  # no space after #: not a comment
+    assert steps[3] == Action(9, "deliver", ["x # y", "3"])
+    assert steps[4] == Expect(10, False, "low", ["A"], "stock # check")  # a label is never cut
+    (escaped,) = parse(START + '!expect "a \\# b" low A\n').steps
+    assert escaped.label == "a # b"
+
+
+def test_time_in_branches(parse):
+    # Each branch starts from the clock before the !if; after it, the later branch's clock counts.
+    parse(START + "!time +1d 10:00\n!if low A\n!time +1d 12:00\n!else\n!time +1d 11:00\n!endif\n"
+          "!time +1d 12:00\n")
+    with pytest.raises(ScenarioError, match=r"line 10: !time \+1d 11:30 .* is before 2027-01-05 12:00, the "
+                                            r"earliest the clock can be after line 6 \(!time \+1d 12:00\)"):
+        parse(START + "!time +1d 10:00\n!if low A\n!time +1d 12:00\n!else\n!time +1d 11:00\n!endif\n"
+              "!time +1d 11:30\n")
+
+
+def test_byte_order_mark(tmp_path, registry):
+    path = tmp_path / "bom.txt"
+    path.write_text(START + "Priya: hi\n", encoding="utf-8-sig")
+    assert read(path, registry).steps == [Message(4, "Priya", "hi")]
 
 
 def test_comments_blank_lines_and_indentation(parse):
@@ -79,10 +107,13 @@ def test_message_text_can_contain_colons(parse):
     assert s.steps[0].text == "at 10:30: call me"
 
 
-def test_absolute_time_and_default_timezone(parse):
-    s = parse("!start_time 2027-01-04 09:00\n!time 2027-02-01 08:15\n")
+def test_default_timezone_and_later(parse):
+    s = parse("!start_time 2027-01-04 09:00\n!time +28d 08:15\n!later 5m\n!later 1d2h\n!later 1h30m\n")
     assert s.start.tzinfo is not None
-    assert s.steps[0].when.strftime("%Y-%m-%d %H:%M") == "2027-02-01 08:15"
+    time, five, day, half = s.steps
+    assert time.when.strftime("%Y-%m-%d %H:%M") == "2027-02-01 08:15"
+    assert five == Later(3, timedelta(minutes=5), "5m")
+    assert (day.gap, half.gap) == (timedelta(days=1, hours=2), timedelta(hours=1, minutes=30))
 
 
 def test_templates_that_are_fine(parse):
@@ -105,11 +136,33 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "!start_time 2027-01-05 09:00\n", "line 4: only one !start_time"),
     (START + "!user Priya\n", "line 4: Priya is already a user"),
     (START + "!user A:B\n", "line 4: !user <name>"),
+    (START + "!user #ops\n", "line 4: !user <name>, without : | { or }, and not starting with # @ or !"),
+    (START + "!user @bot\n", "line 4: !user <name>"),
+    (START + "!user !admin\n", "line 4: !user <name>"),
     (START + "Sam: hi\n", "line 4: 'Sam' isn't a user"),
     (START + "hello there\n", "line 4: not a step or a message"),
     (START + "Priya:\n", "line 4: the message is empty"),
     (START + "!you Sam\n", "line 4: 'Sam' isn't a user"),
-    (START + "!time soon\n", "line 4: 'soon' should look like"),
+    (START + "!time soon\n", "line 4: 'soon' should look like +1d 09:30"),
+    (START + "!time 2027-01-06 14:00\n", "line 4: '2027-01-06 14:00' should look like +1d 09:30"),
+    (START + "!time +1d 25:00\n", "line 4: '+1d 25:00' isn't a time of day"),
+    (START + "!time +1d 09:00\n!time +0d 10:00\n",
+     "line 5: !time +0d 10:00 (2027-01-04 10:00) is before 2027-01-05 09:00, the earliest the clock can be "
+     "after line 4 (!time +1d 09:00). The clock only moves forward"),
+    (START + "!later 1h30m\n!time +0d 09:30\n",
+     "line 5: !time +0d 09:30 (2027-01-04 09:30) is before 2027-01-04 10:30, the earliest the clock can be "
+     "after line 4 (!later 1h30m)"),
+    (START + "!time +0d 08:00\n",
+     "line 4: !time +0d 08:00 (2027-01-04 08:00) is before 2027-01-04 09:00, the earliest the clock can be "
+     "after line 1 (!start_time 2027-01-04 09:00 Asia/Kolkata)"),
+    (START + "!time +0d 10:00\n!if low A\n!later 2h\n!endif\n!time +0d 11:00\n",
+     "line 8: !time +0d 11:00 (2027-01-04 11:00) is before 2027-01-04 12:00, the earliest the clock can be "
+     "after line 6 (!later 2h)"),
+    (START + "!later soon\n", "line 4: 'soon' should look like 5m, 2h, 1d or 1h30m"),
+    (START + "!later 5\n", "line 4: '5' should look like 5m"),
+    (START + "!later 0m\n", "line 4: '0m' should look like 5m"),
+    (START + "!later\n", "line 4: '' should look like 5m"),
+    ("!user Priya\n!later 5m\n", "line 2: !later before !start_time"),
     (START + "!loop 3\n", "line 4: unknown built-in !loop"),
     (START + "@nope\n", "line 4: no @mira.action called 'nope'"),
     (START + "@deliver A\n", "line 4: 'deliver' is given 1 argument(s), but it is <lambda>(sku, qty)"),
@@ -121,6 +174,9 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "!endif\n", "line 4: !endif without an !if"),
     (START + "!else\n", "line 4: !else without an open !if"),
     (START + "!if low A\n!else\n!else\n!endif\n", "line 6: a second !else for the !if on line 4"),
+    (START + "!if low A\n!else if low B\n!endif\n", "line 5: !else takes nothing after it. For 'else if'"),
+    (START + "!if low A\n!endif low A\n", "line 5: !endif takes nothing after it"),
+    (START + "@deliver {price:a | b} | 3\n", "line 4: a lone '{'. Write {{ or }} for a literal brace, or \\|"),
     (START + "Priya: {nope}\n", "line 4: no @mira.template called 'nope'"),
     (START + "Priya: {stock}\n", "line 4: {stock} gives 0 argument(s)"),
     (START + "Priya: {today:x}\n", "line 4: {today:x} gives 1 argument(s)"),

@@ -1,5 +1,7 @@
 """Whole runs: the fake interface in its own process, through mira.run()."""
 import csv
+import subprocess
+import sys
 
 import pytest
 
@@ -17,6 +19,7 @@ def test_basic_messages(run_scenario):
         ("agent", "Priya", "told Arjun"),
     ]
     assert r.chat[0]["time"] == "2027-01-04T09:00:00+05:30"
+    assert "expects:" not in r.screen  # no !expect, no table
 
 
 def test_run_folder_contents(run_scenario):
@@ -53,7 +56,7 @@ def test_branches(run_scenario):
 
 
 def test_expect_all_pass(run_scenario):
-    r = run_scenario("expect.txt")
+    r = run_scenario("expect.txt")  # its first !expect takes a template: filled in before the check
     assert r.code == 0, r.screen
     expects = [(e["step"], e["expect"], e["line"], e.get("label")) for e in r.chat if "expect" in e]
     assert expects == [("!expect flag color | red", True, 5, None),
@@ -62,6 +65,9 @@ def test_expect_all_pass(run_scenario):
     assert '!expect "not blue" not flag color | blue → ✓' in r.screen
     assert "expects:\n  ✓  line 5    flag color | red\n  ✓  line 6    not blue\nscore: 2/2" in r.screen
     assert [t for who, _, t in r.messages() if who == "Priya"] == ["still here"]
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert '!expect "not blue" not flag color | blue → ✓' in p.stdout
 
 
 def test_expect_failure_carries_on_and_exits_2(run_scenario):
@@ -80,6 +86,11 @@ Priya: after the expects
     assert "score: 1/3" in r.screen
     assert ("Priya", "agent", "after the expects") in r.messages()
     assert "Done:" in r.screen
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert "!expect flag color | blue → ✗ (line 4)" in p.stdout
+    assert "!expect flag color | red → ✓" in p.stdout
+    assert "expects:\n  ✗  line 4    flag color | blue" in p.stdout and "score: 1/3" in p.stdout
 
 
 def test_expect_in_skipped_branch_is_not_counted(run_scenario):
@@ -108,40 +119,51 @@ def test_broken_run_with_failed_expect_exits_1_and_shows_summary(run_scenario):
     assert r.screen.index("score:") < r.screen.index("Stopped:")
 
 
-def test_no_expects_no_summary(run_scenario):
-    r = run_scenario("basic.txt")
-    assert r.code == 0 and "expects:" not in r.screen
-
-
-def test_templates_and_secrets(run_scenario):
+def test_templates(run_scenario):
     r = run_scenario("templates.txt")
     assert r.code == 0, r.screen
     said = [text for who, to, text in r.messages() if to == "agent"]
-    assert said == ["flag is nothing", "the key is [secret]", "tell Priya [secret] again",
-                    "it is Monday 09:00 and I am Priya", 'json {"a": 1}',
-                    "x+y and p | q+r", "note is call me | urgent"]
-    assert ("agent", "Priya", "[secret] again") in r.messages()
-    for f in r.folder.iterdir():
-        assert "s3cr3t-acme-value" not in f.read_text(), f.name
-    assert "s3cr3t-acme-value" not in r.screen
-
-
-def test_agent_receives_real_secret(run_scenario, tmp_path):
-    # Hidden in everything mira saves, but the agent itself got the real value.
-    r = run_scenario("templates.txt")
-    assert "agent got from Arjun: the key is [secret]" in r.log
-    received = (tmp_path / "received.txt").read_text().splitlines()
-    assert "the key is s3cr3t-acme-value" in received
+    assert said == ["flag is nothing", "tell Priya a+b too", "it is Monday 09:00 and I am Priya",
+                    'json {"a": 1}', "x+y and p | q+r", "note is call me | urgent"]
+    assert ("agent", "Priya", "a+b too") in r.messages()
 
 
 def test_time(run_scenario):
     r = run_scenario("time.txt")
     replies = [(e["time"], e["text"]) for e in r.chat if e.get("from") == "agent"]
-    assert [t[:16] for t, _ in replies] == ["2027-01-04T09:00", "2027-01-05T10:30", "2027-01-10T16:45"]
+    assert [t[:16] for t, _ in replies] == ["2027-01-04T09:00", "2027-01-05T10:30", "2027-01-05T12:00",
+                                            "2027-01-10T16:45"]
     assert [text for _, text in replies] == ["echo: day 0 @ 09:00", "echo: day 1 @ 10:30",
-                                             "echo: a date @ 16:45"]
-    assert "hook on_time 2027-01-05 10:30" in r.log
-    assert "hook on_time 2027-01-10 16:45" in r.log
+                                             "echo: a bit later @ 12:00", "echo: day 6 @ 16:45"]
+    # on_time: once at the start and for each jump; +0d 09:00 right after the start isn't one
+    ticks = [l for l in r.log.splitlines() if l.startswith("hook on_time")]
+    assert ticks == ["hook on_time 2027-01-04 09:00", "hook on_time 2027-01-05 10:30",
+                     "hook on_time 2027-01-05 12:00", "hook on_time 2027-01-10 16:45"]
+    assert "!later 1h30m" in r.steps()
+    assert not any("warning" in e for e in r.chat)
+
+
+def test_clock_never_goes_back(run_scenario):
+    r = run_scenario("""!start_time 2027-01-04 09:00 UTC
+!user Priya
+!time +1d 10:30
+Priya: take an hour
+!time +1d 11:00
+Priya: earlier
+""")
+    assert r.code == 0, r.screen
+    warnings = [e["warning"] for e in r.chat if "warning" in e]
+    # The slow reply has already carried the clock to 11:30, past the !time 11:00: --check can't
+    # know that, so it's a warning at run time
+    assert warnings == ["!time 2027-01-05 11:00 (line 5) has already passed: the clock is at "
+                        "2027-01-05 11:30 and only moves forward, so the run carries on late"]
+    assert "⚠ !time 2027-01-05 11:00 (line 5)" in r.screen
+    # Priya's second message carries on at 11:30, not back at 11:00, and on_time isn't called for it
+    assert [m["time"][:16] for m in r.chat if m.get("text") == "earlier"] == ["2027-01-05T11:30"]
+    assert [l for l in r.log.splitlines() if l.startswith("hook on_time")][-1] == "hook on_time 2027-01-05 10:30"
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert "⚠ !time 2027-01-05 11:00 (line 5)" in p.stdout
 
 
 def test_agent_failure_stops_run_but_saves(run_scenario):
@@ -220,7 +242,7 @@ def test_replay_latest_and_missing(run_scenario):
     assert p.returncode == 1 and "No run called 'nope'" in p.stderr
 
 
-def test_reply_extras_saved_scrubbed_and_replayed(run_scenario):
+def test_reply_extras_saved_and_replayed(run_scenario):
     import subprocess, sys
     r = run_scenario("meta.txt")
     assert r.code == 0, r.screen
@@ -228,8 +250,6 @@ def test_reply_extras_saved_scrubbed_and_replayed(run_scenario):
     assert first["thinking"] == ["thinking about with meta please", "second thought"]
     assert first["tool_calls"] == [{"name": "lookup", "args": {"q": "with meta please"}, "result": "found"}]
     assert first["meta"] == {"tokens": 42}
-    saved = (r.folder / "chat.jsonl").read_text()
-    assert "s3cr3t-k-value" not in saved and "thinking about with meta and [secret]" in saved
     p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     out = p.stdout
@@ -248,6 +268,7 @@ def test_plain_replies_have_no_extras(run_scenario):
     ("bad meta", "meta is a dict that can be saved as JSON"),
     ("bad thinking", "thinking is a list of str"),
     ("bad tool", "tool_calls are mira.ToolCall"),
+    ("string thinking", "Reply's thinking must be a list, not a single string"),
 ])
 def test_bad_extras_stop_the_run(run_scenario, text, error):
     r = run_scenario(f"!start_time 2027-01-04 09:00\n!user P\nP: {text}\nP: never\n")

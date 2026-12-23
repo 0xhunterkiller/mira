@@ -2,7 +2,7 @@
 import pytest
 
 from mira import registry
-from mira.registry import Registry, Reply, Secret, accepts, describe
+from mira.registry import Registry, Reply, accepts, describe
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +36,37 @@ def test_same_name_twice_is_an_error():
         def other(): ...
 
 
+@pytest.mark.parametrize("name", ["add-item", "2fast", "!now", "has space"])
+def test_name_a_scenario_cant_use_is_an_error(name):
+    with pytest.raises(TypeError, match="can't be used in a scenario"):
+        @registry.action(name=name)
+        def f(): ...
+
+
+def test_name_without_name_equals_is_an_error():
+    with pytest.raises(TypeError, match=r"Write @mira.action\(name='deliver'\), with name="):
+        @registry.action("deliver")
+        def f(): ...
+
+
+def test_loaded_twice_is_explained(fresh):
+    # The same function, from interface.py run as __main__ and then imported again as 'interface'.
+    def talk(): ...
+    talk.__qualname__, talk.__module__ = "talk", "__main__"
+    registry.action(talk)
+    def again(): ...
+    again.__name__, again.__qualname__, again.__module__ = "talk", "talk", "interface"
+    with pytest.raises(TypeError, match="loaded twice: another file probably does 'import interface'"):
+        registry.action(again)
+
+
+def test_hook_with_brackets(monkeypatch):
+    monkeypatch.setattr(registry.REGISTRY, "hooks", {})
+    @registry.reset()
+    def wipe(): ...
+    assert registry.REGISTRY.hooks["reset"] is wipe
+
+
 def test_hook_twice_is_an_error(monkeypatch):
     monkeypatch.setattr(registry.REGISTRY, "hooks", {})
     @registry.reset
@@ -45,9 +76,16 @@ def test_hook_twice_is_an_error(monkeypatch):
         def two(): ...
 
 
-def test_secret_is_a_string():
-    s = Secret("abc")
-    assert s == "abc" and isinstance(s, str) and isinstance(s, Secret)
+@pytest.mark.parametrize("sent", [[("Ravi", None)], [("Ravi",)], ["Ravi: hi"], [(1, "hi")]])
+def test_reply_sent_must_be_pairs_of_strings(sent):
+    with pytest.raises(TypeError, match="Reply's sent must be \\(to, text\\) pairs of strings"):
+        Reply("hi", sent=sent)
+
+
+@pytest.mark.parametrize("field", ["sent", "thinking", "tool_calls"])
+def test_reply_refuses_a_single_string(field):
+    with pytest.raises(TypeError, match=f"Reply's {field} must be a list"):
+        Reply("hi", **{field: "one string"})
 
 
 def test_reply():

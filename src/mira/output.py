@@ -5,10 +5,10 @@
     scenario.txt             the scenario that ran
     interface.py             the interface that ran
     chat.jsonl               messages, replies and steps, in order, with the scenario time
-    interface.log            what the interface logged or printed
+    interface.log            what the interface printed or passed to mira.log, and tracebacks
     (anything @on_end saves)
 
-Values marked Secret are replaced by [secret] in everything saved here.
+Everything is saved as it is, including whatever the agent was sent.
 """
 import csv
 import json
@@ -17,8 +17,6 @@ from datetime import datetime
 from pathlib import Path
 
 from coolname import generate_slug
-
-SECRET = "[secret]"
 
 
 def new_name(runs):
@@ -47,23 +45,17 @@ class Output:
                 w.writerow(["started", "name", "scenario"])
             w.writerow([datetime.now().astimezone().isoformat(timespec="seconds"), self.name,
                         Path(scenario_path).name])
-        self.secrets = set()
         self.chat = open(self.folder / "chat.jsonl", "w", encoding="utf-8")
         self.log_file = open(self.folder / "interface.log", "w", encoding="utf-8")
-
-    def scrub(self, text):
-        for s in sorted(self.secrets, key=len, reverse=True):
-            text = text.replace(s, SECRET)
-        return text
 
     def event(self, now, **fields):
         """One line of chat.jsonl."""
         record = {"time": now.isoformat(timespec="seconds"), **fields}
-        self.chat.write(self.scrub(json.dumps(record, ensure_ascii=False)) + "\n")
+        self.chat.write(json.dumps(record, ensure_ascii=False) + "\n")
         self.chat.flush()
 
     def log(self, text):
-        self.log_file.write(self.scrub(text))
+        self.log_file.write(text)
         self.log_file.flush()
 
     def close(self):

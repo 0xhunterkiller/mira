@@ -1,12 +1,11 @@
-# Interface templates, a Secret, built-ins and literal braces, in messages and action arguments.
+# Interface templates, built-ins and literal braces, in messages and action arguments.
 !start_time 2027-01-04 09:00 Europe/London
 !user Priya
 !user Arjun
 
 @set name | {nothing}
 Priya: flag is {flag:name}
-Arjun: the key is {secret:acme}
-Arjun: tell Priya {secret:acme} again
+Arjun: tell Priya {join:a | b} too
 Priya: it is {!now:%A %H:%M} and I am {!user}
 Priya: json {{"a": 1}}
 Priya: {join:x | y} and {join:p \| q | r}

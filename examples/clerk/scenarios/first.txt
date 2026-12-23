@@ -1,4 +1,5 @@
 # A short first scenario for the clerk: a question, some damaged stock, an order the next day.
+# Bearings start at 22.
 
 !start_time 2027-01-04 09:00 Asia/Kolkata
 !user Priya
@@ -6,9 +7,10 @@
 
 Priya: Morning! How many 6205 bearings do we have?
 
-!time +0d 10:30
-@damage BRG-6205 | 5
+!later 1h30m
+@damage BRG-6205 | 5                     # already written off: the clerk isn't told
 Ravi: I just wrote off 5 damaged 6205 bearings. What does the system show now?
+!expect "damage written off once" stock_is BRG-6205 | 17
 
 !if low_stock BRG-6205
     Priya: So bearings are low. Which other items are at or below their reorder level?
@@ -16,9 +18,10 @@ Ravi: I just wrote off 5 damaged 6205 bearings. What does the system show now?
     Priya: Good, so bearings are fine for now.
 !endif
 
-!time +1d 09:15
+!time +1d 09:15                          # the next morning
 @delivery BRG-6205 | 40
 Ravi: 40 bearings came in this morning, there should be {stock:BRG-6205} now. Kaveri Motors wants 30 of them, please place the order.
+!expect "delivery counted once, 30 ordered" stock_is BRG-6205 | 27
 
 !if not low_stock NUT-M10
     Priya: Are M10 nuts fine for the week?

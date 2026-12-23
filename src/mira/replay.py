@@ -12,6 +12,8 @@ import sys
 import time
 from pathlib import Path
 
+from .engine import expects_table
+
 COLOR = sys.stdout.isatty()
 DIM, BOLD, CYAN, YELLOW, GREEN, RED, MAGENTA = "2", "1", "36", "33", "32", "31", "35"
 
@@ -69,6 +71,8 @@ def line(event):
     stamp = paint(f"[{t}]", DIM)
     if "error" in event:
         return f"{stamp} {paint('✗ ' + event['error'], RED)}"
+    if "warning" in event:
+        return f"{stamp} {paint('⚠ ' + event['warning'], YELLOW)}"
     if "step" in event:
         step = event["step"]
         if step in ("start", "end"):
@@ -85,7 +89,7 @@ def line(event):
                 return f"{stamp} {paint(step + ' → ✓', MAGENTA)}"
             failed = f"{step} → ✗ (line {event.get('line')})"
             return f"{stamp} {paint(failed, RED)}"
-        if step.startswith("!time"):
+        if step.startswith(("!time", "!later")):
             return f"{stamp} {paint('⏱ ' + step, DIM)}"
         return f"{stamp} {paint(step, DIM)}"
     if "from" in event:
@@ -111,11 +115,16 @@ def main():
 
     folder = find_run(args.run, Path(args.runs))
     print(paint(f"▶ {folder.name}", BOLD))
+    expects = []
     for raw in (folder / "chat.jsonl").read_text(encoding="utf-8").splitlines():
         try:
-            text = line(json.loads(raw))
+            event = json.loads(raw)
         except json.JSONDecodeError:  # a line still being written, if the run isn't over
             continue
+        if "expect" in event:
+            expects.append((event.get("line"), event.get("label") or event["step"].removeprefix("!expect "),
+                            event["expect"]))
+        text = line(event)
         if text is None:
             continue
         print(text, flush=True)
@@ -123,10 +132,13 @@ def main():
             input(paint("  [Enter]", DIM))
         elif args.delay:
             time.sleep(args.delay)
+    if expects:
+        print("\n" + expects_table(expects))
     print(paint(f"\nThe interface's log: {folder / 'interface.log'}", DIM))
 
 
 if __name__ == "__main__":
     import signal
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # quit quietly when less or head stops reading
+    if hasattr(signal, "SIGPIPE"):  # not on Windows
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # quit quietly when less or head stops reading
     main()

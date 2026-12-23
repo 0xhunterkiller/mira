@@ -92,8 +92,8 @@ def test_on_start_raises(tmp_path):
     code, screen, f = run(tmp_path, body, START + "P: never\n")
     assert code == 1
     assert "@on_start failed" in screen
-    assert hooks(f) == ["reset", "on_end", "reset"]  # still saved and reset
-    assert (f / "saved.txt").exists()
+    assert hooks(f) == ["reset", "reset"]  # nothing started, so nothing for on_end to save
+    assert "@on_end" not in screen
 
 
 def test_on_end_raises_still_resets(tmp_path):
@@ -102,6 +102,33 @@ def test_on_end_raises_still_resets(tmp_path):
     code, screen, f = run(tmp_path, body, START + "P: hi\n")
     assert code == 1
     assert "@on_end failed" in screen
+    assert hooks(f) == ["reset", "on_start", "on_end", "reset"]
+
+
+def test_cleanup_failure_does_not_hide_the_first(tmp_path):
+    body = """
+@mira.call_agent
+def talk(user, text, now): raise RuntimeError("agent down")
+@mira.on_end
+def end(run): raise OSError("disk full")
+"""
+    code, screen, f = run(tmp_path, body, START + "P: hi\n")
+    assert code == 1
+    assert "Stopped: @call_agent failed: RuntimeError('agent down')\n  then: @on_end failed: OSError('disk full')" \
+        in screen
+
+
+def test_sys_exit_in_interface_is_a_failure(tmp_path):
+    body = HOOKS + """
+import sys
+@mira.call_agent
+def talk(user, text, now): sys.exit(3)
+"""
+    code, screen, f = run(tmp_path, body, START + "P: hi\nP: never\n")
+    assert code == 1
+    assert "Stopped: @call_agent failed: SystemExit(3)" in screen
+    chat = (f / "chat.jsonl").read_text()
+    assert "SystemExit(3)" in chat and "never" not in chat
     assert hooks(f) == ["reset", "on_start", "on_end", "reset"]
 
 
@@ -135,13 +162,6 @@ def test_condition_must_return_bool(tmp_path, value):
     assert hooks(f)[-2:] == ["on_end", "reset"]
 
 
-@pytest.mark.parametrize("value", ["True", "False"])
-def test_condition_bool_is_fine(tmp_path, value):
-    body = AGENT + f"@mira.condition\ndef maybe(): return {value}\n"
-    code, screen, _ = run(tmp_path, body, START + "!if maybe\nP: inside\n!endif\n")
-    assert code == 0, screen
-
-
 @pytest.mark.parametrize("value", ["42", "{'reply': 'x'}", "mira.Reply(123)"])
 def test_call_agent_must_return_str_none_or_reply(tmp_path, value):
     body = f"@mira.call_agent\ndef talk(u, t, n): return {value}\n" + HOOKS
@@ -152,9 +172,9 @@ def test_call_agent_must_return_str_none_or_reply(tmp_path, value):
     assert hooks(f)[-2:] == ["on_end", "reset"]
 
 
-@pytest.mark.parametrize("value", ["'hi'", "None", "mira.Reply('hi')", "mira.Reply(None)"])
-def test_call_agent_good_returns(tmp_path, value):
-    body = f"@mira.call_agent\ndef talk(u, t, n): return {value}\n"
+def test_reply_without_text_is_no_reply(tmp_path):
+    # str, None and Reply("...") are covered by the fake agent; Reply(None) isn't.
+    body = "@mira.call_agent\ndef talk(u, t, n): return mira.Reply(None)\n"
     code, screen, _ = run(tmp_path, body, START + "P: hi\n")
     assert code == 0, screen
 
@@ -164,13 +184,6 @@ def test_template_must_return_str(tmp_path, value):
     body = AGENT + HOOKS + f"@mira.template\ndef stock(): return {value}\n"
     code, screen, f = run(tmp_path, body, START + "P: there are {stock}\nP: never\n")
     assert code == 1
-    assert "template {stock} returned" in screen and "must return str or mira.Secret" in screen
+    assert "template {stock} returned" in screen and "must return str" in screen
     assert "there are" not in (f / "chat.jsonl").read_text()
     assert hooks(f)[-2:] == ["on_end", "reset"]
-
-
-@pytest.mark.parametrize("value", ["'52'", "mira.Secret('k')"])
-def test_template_str_or_secret_is_fine(tmp_path, value):
-    body = AGENT + f"@mira.template\ndef stock(): return {value}\n"
-    code, screen, _ = run(tmp_path, body, START + "P: there are {stock}\n")
-    assert code == 0, screen

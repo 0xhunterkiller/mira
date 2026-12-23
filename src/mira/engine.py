@@ -11,15 +11,16 @@ from datetime import datetime
 from pathlib import Path
 
 from .output import Output
-from .registry import REGISTRY, Reply, Secret, ToolCall
-from .scenario import TEMPLATE, Action, Expect, If, Message, ScenarioError, Time, You, read, template_args
+from .registry import REGISTRY, Reply, ToolCall
+from .scenario import TEMPLATE, Action, Expect, If, Later, Message, ScenarioError, Time, You, read, template_args
 
 CONSOLE = sys.stdout
 CURRENT = None  # the Run in progress, for mira.now() and mira.log()
 
 
 class Clock:
-    """The scenario's time: set by !start_time and !time, and running on in real time from there."""
+    """The scenario's time: set by !start_time, moved forward by !time and !later, and running on in
+    real time from there."""
 
     def __init__(self, start):
         self.zone = start.tzinfo
@@ -53,7 +54,7 @@ class Tee:
         self.output = output
 
     def write(self, text):
-        CONSOLE.write(self.output.scrub(text))
+        CONSOLE.write(text)
         self.output.log(text)
         return len(text)
 
@@ -62,12 +63,19 @@ class Tee:
 
 
 class Stop(Exception):
-    """The interface failed; the run ends (after @on_end and @reset)."""
+    """The interface failed; the run ends (after @on_end, if @on_start finished, and @reset)."""
 
 
 def say(text):
     CONSOLE.write(text + "\n")
     CONSOLE.flush()
+
+
+def expects_table(expects):
+    """The !expect results as shown at the end of a run and by replay: (line, text, held) each."""
+    rows = [f"  {'✓' if held else '✗'}  line {line:<4} {text}" for line, text, held in expects]
+    passed = sum(held for _, _, held in expects)
+    return "expects:\n" + "\n".join(rows) + f"\nscore: {passed}/{len(expects)}"
 
 
 class Engine:
@@ -77,7 +85,9 @@ class Engine:
         self.clock = Clock(scenario.start)
         self.run = Run(scenario, output, self.clock)
         self.tee = Tee(output)
+        self.errors = []  # every failure, in order: a later one (say in @on_end) mustn't hide the first
         self.expects = []  # (line, label or the condition as run, held) for each !expect that ran
+        self.started = False  # @on_start finished, so there's something for @on_end to save
 
     # --- calling the interface ---
 
@@ -86,16 +96,20 @@ class Engine:
         try:
             with redirect_stdout(self.tee), redirect_stderr(self.tee):
                 return fn(*args)
-        except Exception as e:
-            self.out.log(f"\n{what} failed:\n{traceback.format_exc()}\n")
-            self.out.event(self.clock.now(), error=f"{what} failed: {e!r}")
+        except (Exception, SystemExit) as e:  # sys.exit() in the interface is a failure too
+            self.fail(f"{what} failed: {e!r}", f"\n{what} failed:\n{traceback.format_exc()}\n")
             raise Stop(f"{what} failed: {e!r}") from e
+
+    def fail(self, text, details=None):
+        """Record a failure in chat.jsonl, interface.log and the list shown when the run stops."""
+        self.errors.append(text)
+        self.out.log(details or f"\n{text}\n")
+        self.out.event(self.clock.now(), error=text)
 
     def wrong_type(self, what, value, expected):
         """An interface function returned the wrong type: stop the run."""
         text = f"{what} returned {type(value).__name__} {value!r:.80}, but must return {expected}"
-        self.out.log(f"\n{text}\n")
-        self.out.event(self.clock.now(), error=text)
+        self.fail(text)
         raise Stop(text)
 
     def hook(self, name, *args):
@@ -104,7 +118,7 @@ class Engine:
             return self.call(f"@{name}", fn, *args)
 
     def fill(self, text, user=None):
-        """Fill in templates. Secret values are remembered so nothing saved contains them."""
+        """Fill in templates."""
         def one(m):
             token = m.group(0)
             if token in ("{{", "}}"):
@@ -116,17 +130,15 @@ class Engine:
                 return user or ""
             fn = REGISTRY.templates[name]
             value = self.call(f"template {{{name}}}", fn, *template_args(arg))
-            if not isinstance(value, str):  # str or mira.Secret
-                self.wrong_type(f"template {{{name}}}", value, "str or mira.Secret")
-            if isinstance(value, Secret):
-                self.out.secrets.add(str(value))
-            return str(value)
+            if not isinstance(value, str):
+                self.wrong_type(f"template {{{name}}}", value, "str")
+            return value
         return TEMPLATE.sub(one, text)
 
     # --- steps ---
 
     def show(self, text):
-        say(f"[{self.clock.now():%Y-%m-%d %H:%M}] {self.out.scrub(text)}")
+        say(f"[{self.clock.now():%Y-%m-%d %H:%M}] {text}")
 
     def step(self, text, **fields):
         self.out.event(self.clock.now(), step=text, **fields)
@@ -145,11 +157,11 @@ class Engine:
         sent = result.sent if isinstance(result, Reply) else []
         for to, sent_text in sent:
             self.out.event(self.clock.now(), **{"from": "agent", "to": to, "text": sent_text})
-            say(f"    → {to}: {self.out.scrub(sent_text)}")
+            say(f"    → {to}: {sent_text}")
         self.out.event(self.clock.now(), **{"from": "agent", "to": user,
                                             "text": None if reply is None else str(reply)},
                        **extra)
-        say(f"    agent: {self.out.scrub(str(reply))}" if reply is not None else "    (no reply)")
+        say(f"    agent: {reply}" if reply is not None else "    (no reply)")
 
     def reply_extra(self, reply):
         """A Reply's thinking, tool_calls and meta, checked and ready to save. Empty ones are left out."""
@@ -185,9 +197,18 @@ class Engine:
                 self.show(line)
                 self.call(f"@{s.name} (line {s.line})", REGISTRY.actions[s.name], *args)
             elif isinstance(s, Time):
-                self.clock.set(s.when)
+                now = self.clock.now()
+                if s.when < now.replace(second=0, microsecond=0):  # scenarios count in minutes
+                    text = (f"!time {s.when:%Y-%m-%d %H:%M} (line {s.line}) has already passed: the clock is "
+                            f"at {now:%Y-%m-%d %H:%M} and only moves forward, so the run carries on late")
+                    self.out.event(now, warning=text)
+                    say(f"⚠ {text}")
                 self.step(f"!time {s.when:%Y-%m-%d %H:%M}")
-                self.hook("on_time", self.clock.now())
+                if s.when > now:
+                    self.jump(s.when)
+            elif isinstance(s, Later):
+                self.step(f"!later {s.text}")
+                self.jump(self.clock.now() + s.gap)
             elif isinstance(s, You):
                 self.step(f"!you {s.user}")
                 say(f"Your turn, as {s.user}. An empty line continues the scenario.")
@@ -211,6 +232,11 @@ class Engine:
                 shown = line.replace("!expect", f'!expect "{s.label}"', 1) if s.label else line
                 self.show(f"{shown} → ✓" if held else f"{shown} → ✗ (line {s.line})")
 
+    def jump(self, when):
+        """Move the clock forward to when, and tell the interface."""
+        self.clock.set(when)
+        self.hook("on_time", self.clock.now())
+
     def evaluate(self, word, s):
         """Run an !if or !expect's condition. Returns (the line as run, whether it holds after not)."""
         args = [self.fill(a) for a in s.args]
@@ -228,27 +254,25 @@ class Engine:
     def say_summary(self):
         """Print the !expect table and score, if any ran. A run that broke or was interrupted still
         shows it."""
-        if not self.expects:
-            return
-        rows = [f"  {'✓' if held else '✗'}  line {line:<4} {self.out.scrub(text)}"
-                for line, text, held in self.expects]
-        passed = sum(held for _, _, held in self.expects)
-        say("\nexpects:\n" + "\n".join(rows) + f"\nscore: {passed}/{len(self.expects)}")
+        if self.expects:
+            say("\n" + expects_table(self.expects))
 
     def go(self):
-        """Run the whole scenario. @on_end and the final @reset always happen."""
+        """Run the whole scenario. @on_end happens if @on_start finished; the final @reset always."""
         global CURRENT
         CURRENT = self
         self.step("start")
         try:
             self.hook("reset")
             self.hook("on_start", self.run)
+            self.started = True
             self.hook("on_time", self.clock.now())
             self.steps(self.scenario.steps)
         finally:
             try:
                 self.step("end")
-                self.hook("on_end", self.run)
+                if self.started:
+                    self.hook("on_end", self.run)
             finally:
                 try:
                     self.hook("reset")
@@ -299,9 +323,11 @@ def run():
     engine = Engine(scenario, output)
     try:
         engine.go()
-    except Stop as e:
+    except Stop:
         engine.say_summary()
-        say(f"\nStopped: {e}\nDetails in {output.folder / 'interface.log'}")
+        first, *later = engine.errors
+        say(f"\nStopped: {first}" + "".join(f"\n  then: {e}" for e in later)
+            + f"\nDetails in {output.folder / 'interface.log'}")
         sys.exit(1)
     except KeyboardInterrupt:
         engine.say_summary()

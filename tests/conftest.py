@@ -1,5 +1,4 @@
 import json
-import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -38,8 +37,7 @@ def run_scenario(tmp_path):
             path = SCENARIOS / scenario
         runs = tmp_path / "runs"
         p = subprocess.run([sys.executable, str(FAKE), str(path), "--runs", str(runs), *extra],
-                           input=stdin, capture_output=True, text=True, timeout=60,
-                           env={**os.environ, "FAKE_RECEIVED": str(tmp_path / "received.txt")})
+                           input=stdin, capture_output=True, text=True, timeout=60)
         folders = [f for f in runs.iterdir() if f.is_dir()] if runs.exists() else []
         folder = folders[0] if len(folders) == 1 else None
         chat = [json.loads(l) for l in (folder / "chat.jsonl").read_text().splitlines()] if folder else []

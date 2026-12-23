@@ -5,6 +5,7 @@ name: mira-clerk-example
 services:
   stock:
     build: stock
+    init: true  # a small init passes the stop signal to Python, so stopping takes a second, not 10
     volumes:
       - stock-data:/data
     networks: [internal]
@@ -15,6 +16,7 @@ services:
 
   clerk:
     build: clerk
+    init: true
     env_file: .env
     ports:
       - "127.0.0.1:8700:8700"

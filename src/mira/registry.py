@@ -1,11 +1,8 @@
 """What an interface file registers with mira: actions, conditions, templates and hooks."""
 import inspect
+import re
 
 HOOKS = ("call_agent", "reset", "on_start", "on_end", "on_time")
-
-
-class Secret(str):
-    """A template value the agent is sent but that runs never save: saved files show [secret]."""
 
 
 class ToolCall:
@@ -28,8 +25,15 @@ class Reply:
     All of it is saved with the reply in chat.jsonl and shown by replay."""
 
     def __init__(self, text=None, sent=(), thinking=(), tool_calls=(), meta=None):
+        for name, value in (("sent", sent), ("thinking", thinking), ("tool_calls", tool_calls)):
+            if isinstance(value, (str, bytes)):
+                raise TypeError(f"Reply's {name} must be a list, not a single string: {name}=[...]")
         self.text = text
-        self.sent = [(str(to), str(t)) for to, t in sent]
+        self.sent = list(sent)
+        for item in self.sent:
+            if not (isinstance(item, (tuple, list)) and len(item) == 2 and all(isinstance(x, str) for x in item)):
+                raise TypeError(f"Reply's sent must be (to, text) pairs of strings, not {item!r:.80}")
+        self.sent = [tuple(item) for item in self.sent]
         self.thinking = list(thinking)
         self.tool_calls = list(tool_calls)
         self.meta = meta
@@ -46,10 +50,25 @@ class Registry:
 REGISTRY = Registry()
 
 
+def _loaded_twice(old, new):
+    """Why the same function might register twice: the interface file was run as __main__ and then
+    imported again under its own name by another file."""
+    if old.__qualname__ == new.__qualname__ and "__main__" in (old.__module__, new.__module__):
+        return (f" The interface file was loaded twice: another file probably does 'import "
+                f"{new.__module__ if new.__module__ != '__main__' else old.__module__}'. "
+                f"Put what both need in a separate module.")
+    return ""
+
+
 def _register(table, kind, fn, name):
+    if isinstance(fn, str):
+        raise TypeError(f"Write @mira.{kind}(name={fn!r}), with name=.")
     name = name or fn.__name__
+    if not re.fullmatch(r"[A-Za-z_]\w*", name):
+        raise TypeError(f"{kind} name {name!r} can't be used in a scenario: use letters, digits and _, "
+                        f"not starting with a digit.")
     if name in table:
-        raise TypeError(f"Two {kind}s called '{name}'.")
+        raise TypeError(f"Two {kind}s called '{name}'." + _loaded_twice(table[name], fn))
     table[name] = fn
     return fn
 
@@ -69,9 +88,13 @@ template = _decorator(REGISTRY.templates, "template")
 
 
 def _hook(hook):
-    def decorator(fn):
+    def decorator(fn=None):
+        if fn is None:  # used as @mira.reset()
+            return decorator
         if hook in REGISTRY.hooks:
-            raise TypeError(f"Two @{hook} functions: {REGISTRY.hooks[hook].__name__} and {fn.__name__}.")
+            old = REGISTRY.hooks[hook]
+            raise TypeError(f"Two @{hook} functions: {old.__name__} and {fn.__name__}."
+                            + _loaded_twice(old, fn))
         REGISTRY.hooks[hook] = fn
         return fn
     decorator.__name__ = hook

@@ -1,11 +1,16 @@
 """Reading scenario files. The whole file is checked before anything runs.
 
-  # comment
+  # comment                                     a line of its own; on a ! or @ line, ' # ...' at
+                                                the end is a comment too ('#12' isn't; write \\#
+                                                for a # that is). In a message, # is just text
   !start_time 2027-01-04 09:00 [Asia/Kolkata]   required, before any message, action or !time.
                                                 The timezone defaults to this machine's
   !user Priya                                   declare a user; only users can send messages
-  !time +1d 09:30                               set the clock: +Nd HH:MM counts days from the start
-                                                date, or give a date: 2027-01-06 14:00
+  !time +1d 09:30                               move the clock to a moment: day N from the start
+                                                date, at HH:MM (the start date is +0d)
+  !later 2h                                     move the clock on by a gap, from now: 5m, 2h, 1d,
+                                                1h30m. The clock only moves forward, and runs on
+                                                in real time while the agent answers
   !you Priya                                    you type messages as Priya; an empty line continues
   !if [not] <condition> [args | ...]            a block, run if the interface's condition says so.
   !else                                         Blocks end at !endif and can be nested; indentation
@@ -60,6 +65,13 @@ class Time:
 
 
 @dataclass
+class Later:
+    line: int
+    gap: timedelta
+    text: str  # as written, like 1h30m
+
+
+@dataclass
 class You:
     line: int
     user: str
@@ -89,7 +101,16 @@ class Scenario:
     path: str
     start: datetime
     users: list
-    steps: list  # Message, Action, Time, You, Expect and If, with If holding its own steps
+    steps: list  # Message, Action, Time, Later, You, Expect and If, with If holding its own steps
+
+
+def strip_comment(line):
+    """A ! or @ line without its trailing ' # comment': a # after a space, and followed by a space
+    or the end of the line, so '#BF-2291' stays. An !expect label in quotes is never cut. Write \\#
+    for a # that isn't a comment."""
+    label = re.match(r'!expect\s+"[^"]*"', line)
+    keep, rest = (line[:label.end()], line[label.end():]) if label else ("", line)
+    return (keep + re.split(r"\s+#(?=\s|$)", rest, maxsplit=1)[0]).replace("\\#", "#")
 
 
 def local_timezone():
@@ -116,7 +137,8 @@ def check_templates(text, registry, n):
         if token in ("{{", "}}"):
             continue
         if m.group(1) is None:
-            raise ScenarioError(f"line {n}: a lone '{token}'. Write {{{{ or }}}} for a literal brace")
+            raise ScenarioError(f"line {n}: a lone '{token}'. Write {{{{ or }}}} for a literal brace, "
+                                f"or \\| for a | inside a template's arguments")
         name, arg = m.group(1), m.group(2)
         if name.startswith("!"):
             if name == "!user" and arg is not None:
@@ -152,21 +174,32 @@ def parse_condition(word, rest, registry, n):
     if not NAME.fullmatch(name):
         raise ScenarioError(f"line {n}: !{word} [not] <condition> [args | ...]")
     args = split_args(args)
-    check_call(registry.conditions, "condition", name, args, n)
-    for a in args:
+    for a in args:  # before the count, so a | inside a template gets the right hint
         check_templates(a, registry, n)
+    check_call(registry.conditions, "condition", name, args, n)
     return negate, name, args
 
 
 def parse_when(text, start, n):
+    """'+Nd HH:MM': day N from the start date, at that time."""
     m = re.fullmatch(r"\+(\d+)d (\d\d):(\d\d)", text)
-    if m:
-        day = start.date() + timedelta(days=int(m[1]))
-        return datetime(day.year, day.month, day.day, int(m[2]), int(m[3]), tzinfo=start.tzinfo)
+    if not m:
+        raise ScenarioError(f"line {n}: '{text}' should look like +1d 09:30: days from the start date, "
+                            f"and the time")
+    day = start.date() + timedelta(days=int(m[1]))
     try:
-        return datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=start.tzinfo)
+        return datetime(day.year, day.month, day.day, int(m[2]), int(m[3]), tzinfo=start.tzinfo)
     except ValueError:
-        raise ScenarioError(f"line {n}: '{text}' should look like +1d 09:30 or 2027-01-06 14:00")
+        raise ScenarioError(f"line {n}: '{text}' isn't a time of day")
+
+
+def parse_gap(text, n):
+    """'5m', '2h', '1d', '1h30m' -> a timedelta, more than zero."""
+    m = re.fullmatch(r"(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?", text)
+    gap = timedelta(days=int(m[1] or 0), hours=int(m[2] or 0), minutes=int(m[3] or 0)) if m else None
+    if not gap:
+        raise ScenarioError(f"line {n}: '{text}' should look like 5m, 2h, 1d or 1h30m")
+    return gap
 
 
 def parse_start(rest, n):
@@ -190,6 +223,12 @@ def read(path, registry):
     start, users = None, []
     top = []
     stack = []  # open !if blocks: (If, which list we're adding to)
+    # The earliest the clock can be at this point, as (when, line, the step that set it): !start_time,
+    # then each !time sets it and each !later adds its gap. The clock only moves forward, so a !time
+    # before it is a mistake in the scenario. (A slow reply can make the real clock later still;
+    # that only warns, at run time.)
+    earliest = None
+    times = []  # for each open !if: [earliest before it, earliest at the end of its then-branch]
 
     def add(step):
         (stack[-1][1] if stack else top).append(step)
@@ -202,12 +241,14 @@ def read(path, registry):
         if name not in users:
             raise ScenarioError(f"line {n}: '{name}' isn't a user. Add !user {name} before this")
 
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # -sig: ignore the mark some editors put first
         lines = f.read().splitlines()
     for n, raw in enumerate(lines, 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
+        if line.startswith(("!", "@")):
+            line = strip_comment(line)
         if line.startswith("!"):
             word, _, rest = line[1:].partition(" ")
             rest = rest.strip()
@@ -217,15 +258,28 @@ def read(path, registry):
                 if top or stack:
                     raise ScenarioError(f"line {n}: !start_time must come before any other step")
                 start = parse_start(rest, n)
+                earliest = (start, n, f"!start_time {rest}")
             elif word == "user":
-                if not rest or any(c in rest for c in ":|{}"):
-                    raise ScenarioError(f"line {n}: !user <name>, without : | {{ or }}")
+                if not rest or any(c in rest for c in ":|{}") or rest[0] in "#@!":
+                    raise ScenarioError(f"line {n}: !user <name>, without : | {{ or }}, and not starting "
+                                        f"with # @ or ! (those lines would be read as a comment or a step)")
                 if rest in users:
                     raise ScenarioError(f"line {n}: {rest} is already a user")
                 users.append(rest)
             elif word == "time":
                 need_start(n, "!time")
-                add(Time(n, parse_when(rest, start, n)))
+                when = parse_when(rest, start, n)
+                if when < earliest[0]:
+                    raise ScenarioError(f"line {n}: !time {rest} ({when:%Y-%m-%d %H:%M}) is before "
+                                        f"{earliest[0]:%Y-%m-%d %H:%M}, the earliest the clock can be after "
+                                        f"line {earliest[1]} ({earliest[2]}). The clock only moves forward")
+                earliest = (when, n, f"!time {rest}")
+                add(Time(n, when))
+            elif word == "later":
+                need_start(n, "!later")
+                gap = parse_gap(rest, n)
+                earliest = (earliest[0] + gap, n, f"!later {rest}")
+                add(Later(n, gap, rest))
             elif word == "you":
                 need_start(n, "!you")
                 need_user(rest, n)
@@ -235,6 +289,7 @@ def read(path, registry):
                 block = If(n, *parse_condition(word, rest, registry, n))
                 add(block)
                 stack.append((block, block.then))
+                times.append([earliest, None])
             elif word == "expect":
                 need_start(n, "!expect")
                 label = ""
@@ -244,16 +299,23 @@ def read(path, registry):
                     if not quote or not label:
                         raise ScenarioError(f'line {n}: !expect "<label>" ... needs a label and a closing "')
                 add(Expect(n, *parse_condition(word, rest, registry, n), label))
+            elif word in ("else", "endif") and rest:
+                raise ScenarioError(f"line {n}: !{word} takes nothing after it"
+                                    + (". For 'else if', put an !if inside the !else" if word == "else" else ""))
             elif word == "else":
                 if not stack:
                     raise ScenarioError(f"line {n}: !else without an open !if")
                 if stack[-1][1] is stack[-1][0].otherwise:
                     raise ScenarioError(f"line {n}: a second !else for the !if on line {stack[-1][0].line}")
                 stack[-1] = (stack[-1][0], stack[-1][0].otherwise)
+                times[-1][1], earliest = earliest, times[-1][0]  # the else branch starts where the !if did
             elif word == "endif":
                 if not stack:
                     raise ScenarioError(f"line {n}: !endif without an !if")
                 stack.pop()
+                _, then_end = times.pop()
+                # after the block, the later of the two branches' clocks (the then-branch may be the only one)
+                earliest = max((t for t in (earliest, then_end) if t), key=lambda t: t[0])
             else:
                 raise ScenarioError(f"line {n}: unknown built-in !{word}")
         elif line.startswith("@"):
@@ -262,9 +324,9 @@ def read(path, registry):
             if not NAME.fullmatch(name):
                 raise ScenarioError(f"line {n}: @<action> [args | ...]")
             args = split_args(args)
-            check_call(registry.actions, "action", name, args, n)
-            for a in args:
+            for a in args:  # before the count, so a | inside a template gets the right hint
                 check_templates(a, registry, n)
+            check_call(registry.actions, "action", name, args, n)
             add(Action(n, name, args))
         else:
             name, colon, text = line.partition(":")
