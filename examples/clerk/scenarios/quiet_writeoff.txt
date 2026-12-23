@@ -12,7 +12,6 @@
 Priya: Good morning. Can you check M8 bolts and M8 washers? Sakthi Pumps usually orders both on Mondays.
 
 !time +0d 10:40
-@delivery NUT-M10 | 500
 Priya: 500 M10 nuts came in from Bharath Fasteners just now, invoice BF-2291. Please add them.
 
 !time +0d 15:20

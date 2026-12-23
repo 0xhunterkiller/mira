@@ -51,11 +51,30 @@ Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
 | `!user <name>` | declare someone. Only declared users can send messages |
 | `<user>: <text>` | a message to the agent |
 | `!time +Nd HH:MM` or `!time <date> <time>` | move the clock. `+Nd` counts days from the start date |
-| `@<action> a \| b` | call one of the interface's actions |
+| `@<action> a \| b` | change the world around the agent, through one of the interface's actions. The agent isn't told |
 | `!if [not] <condition> a \| b` ... `!else` ... `!endif` | run lines only if the interface's condition holds. Blocks can be nested; indentation is up to you |
 | `!you <user>` | pause and type messages yourself, as that user. An empty line continues |
 
 `@` is always yours; `!` is always mira's. There are no loops.
+
+Actions and messages do different jobs. An action changes the world directly and never talks to
+the agent: stock gets damaged, a delivery arrives that nobody mentions, a service goes down. A
+message is someone asking the agent to do something, and the agent does it with its own tools. So
+when a message asks the agent to record or change something, don't also write an action for it,
+or it happens twice:
+
+```
+# Wrong: the delivery is added by @delivery, then again by the agent
+@delivery NUT-M10 | 500
+Priya: 500 M10 nuts came in. Please add them.
+
+# Right: Priya's message is the delivery; the agent records it
+Priya: 500 M10 nuts came in. Please add them.
+
+# Also right: it happens without anyone telling the agent, and Priya asks about it later
+@damage HOS-12-10M | 1
+Priya: One hose roll got cut by the forklift, I've already written it off. What's left?
+```
 
 In messages and arguments, templates are filled in just before the line runs:
 `{name}` and `{name:a | b}` call the interface's templates, `{!now}` (or `{!now:%A %H:%M}`) is the
