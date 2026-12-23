@@ -1,8 +1,8 @@
 """Reading scenario files. The whole file is checked before anything runs.
 
   # comment                                     a line of its own; on a ! or @ line, ' # ...' at
-                                                the end is a comment too (write \\# for a #).
-                                                In a message, # is just text
+                                                the end is a comment too ('#12' isn't; write \\#
+                                                for a # that is). In a message, # is just text
   !start_time 2027-01-04 09:00 [Asia/Kolkata]   required, before any message, action or !time.
                                                 The timezone defaults to this machine's
   !user Priya                                   declare a user; only users can send messages
@@ -95,8 +95,12 @@ class Scenario:
 
 
 def strip_comment(line):
-    """A ! or @ line without its trailing ' # comment'. Write \\# for a # that isn't one."""
-    return re.split(r"\s+#", line, maxsplit=1)[0].replace("\\#", "#")
+    """A ! or @ line without its trailing ' # comment': a # after a space, and followed by a space
+    or the end of the line, so '#BF-2291' stays. An !expect label in quotes is never cut. Write \\#
+    for a # that isn't a comment."""
+    label = re.match(r'!expect\s+"[^"]*"', line)
+    keep, rest = (line[:label.end()], line[label.end():]) if label else ("", line)
+    return keep + re.split(r"\s+#(?=\s|$)", rest, maxsplit=1)[0].replace("\\#", "#")
 
 
 def local_timezone():

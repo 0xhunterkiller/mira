@@ -62,7 +62,7 @@ class Tee:
 
 
 class Stop(Exception):
-    """The interface failed; the run ends (after @on_end and @reset)."""
+    """The interface failed; the run ends (after @on_end, if @on_start finished, and @reset)."""
 
 
 def say(text):
@@ -79,6 +79,7 @@ class Engine:
         self.tee = Tee(output)
         self.errors = []  # every failure, in order: a later one (say in @on_end) mustn't hide the first
         self.expects = []  # (line, label or the condition as run, held) for each !expect that ran
+        self.started = False  # @on_start finished, so there's something for @on_end to save
 
     # --- calling the interface ---
 
@@ -239,19 +240,21 @@ class Engine:
         say("\nexpects:\n" + "\n".join(rows) + f"\nscore: {passed}/{len(self.expects)}")
 
     def go(self):
-        """Run the whole scenario. @on_end and the final @reset always happen."""
+        """Run the whole scenario. @on_end happens if @on_start finished; the final @reset always."""
         global CURRENT
         CURRENT = self
         self.step("start")
         try:
             self.hook("reset")
             self.hook("on_start", self.run)
+            self.started = True
             self.hook("on_time", self.clock.now())
             self.steps(self.scenario.steps)
         finally:
             try:
                 self.step("end")
-                self.hook("on_end", self.run)
+                if self.started:
+                    self.hook("on_end", self.run)
             finally:
                 try:
                     self.hook("reset")

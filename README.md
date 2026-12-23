@@ -46,7 +46,7 @@ Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
 
 | Line | Meaning |
 |---|---|
-| `# ...` | a comment, on a line of its own. On a `!` or `@` line, ` # ...` at the end is a comment too (write `\#` for a `#`). In a message, `#` is just text |
+| `# ...` | a comment, on a line of its own. On a `!` or `@` line, ` # ...` at the end is a comment too; `#12` isn't (write `\#` for a `# ` that isn't a comment). In a message, `#` is just text |
 | `!start_time <date> <time> [timezone]` | required, before other steps. The timezone defaults to this machine's |
 | `!user <name>` | declare someone. Only declared users can send messages |
 | `<user>: <text>` | a message to the agent |
@@ -161,7 +161,8 @@ mira.run()
   So does `print` inside interface functions, and mira adds the traceback when one fails. Nothing
   else goes there: output from `logging` or a subprocess only shows on screen. To keep it, capture
   it and `print` it or pass it to `mira.log`.
-- If any interface function fails, the run stops, but `on_end` and `reset` still run.
+- If any interface function fails, the run stops, but `on_end` and `reset` still run. `on_end`
+  is skipped only if `reset` or `on_start` failed, since then there's nothing to save.
 
 ## What a run saves
 

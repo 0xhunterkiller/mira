@@ -72,6 +72,14 @@ def test_trailing_comments_on_steps(parse):
     assert steps[2] == Action(8, "deliver", ["a#1", "2"])
 
 
+def test_hash_without_a_space_is_not_a_comment(parse):
+    steps = parse(START + "@deliver invoice #BF-2291 arrived | 2 # two\n"
+                  '!expect "stock # check" low A # trailing\n@deliver x \\# y | 3\n').steps
+    assert steps[0] == Action(4, "deliver", ["invoice #BF-2291 arrived", "2"])
+    assert steps[1] == Expect(5, False, "low", ["A"], "stock # check")
+    assert steps[2] == Action(6, "deliver", ["x # y", "3"])
+
+
 def test_byte_order_mark(tmp_path, registry):
     path = tmp_path / "bom.txt"
     path.write_text(START + "Priya: hi\n", encoding="utf-8-sig")

@@ -92,8 +92,8 @@ def test_on_start_raises(tmp_path):
     code, screen, f = run(tmp_path, body, START + "P: never\n")
     assert code == 1
     assert "@on_start failed" in screen
-    assert hooks(f) == ["reset", "on_end", "reset"]  # still saved and reset
-    assert (f / "saved.txt").exists()
+    assert hooks(f) == ["reset", "reset"]  # nothing started, so nothing for on_end to save
+    assert "@on_end" not in screen
 
 
 def test_on_end_raises_still_resets(tmp_path):
