@@ -106,3 +106,9 @@ def test_accepts():
 def test_describe():
     def deliver(sku, qty=1): ...
     assert describe(deliver) == "deliver(sku, qty=1)"
+
+
+def test_hook_with_an_argument_is_an_error(fresh):
+    with pytest.raises(TypeError, match="@mira.call_agent takes no arguments"):
+        @registry.call_agent("x")
+        def talk(user, text, now): ...
