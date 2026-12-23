@@ -99,7 +99,7 @@ def icu_stepdown(day, hhmm):
         return
     n = icu.pop(0)
     t(day, hhmm)
-    w(f"!if in_unit {n} | ICU")
+    w(f"!if can_step_down {n}")  # only if there's a ward bed for them
     w(f"    @stepdown {n}")
     w(f"    Lata: Dr. Rao has stepped {n} down to the ward. One ICU bed free.")
     w("!endif")

@@ -3,12 +3,12 @@
 It knows nothing about mira or the agent. The interface changes it (doctors admitting, scoring and
 discharging), and the agent uses it through its tools. Every change is recorded with who made it.
 
-Units: ER (waiting, no bed limit), ICU (8 beds), WARD (30 beds), and GONE (discharged or transferred).
+Units: ER (waiting, no bed limit), ICU (8 beds), WARD (40 beds), and GONE (discharged or transferred).
 Priority scores, 1 to 10, are set by doctors: higher means more urgent.
 """
 import json
 
-CAPACITY = {"ICU": 8, "WARD": 30}
+CAPACITY = {"ICU": 8, "WARD": 40}
 UNITS = ("ER", "ICU", "WARD")
 AGENT = "bed assistant"
 
