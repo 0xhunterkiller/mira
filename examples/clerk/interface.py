@@ -41,7 +41,8 @@ def item(sku):
 @mira.call_agent
 def talk(user, text, now):
     req = urllib.request.Request(CLERK + "/message", method="POST",
-                                 data=json.dumps({"from": user, "text": text}).encode(),
+                                 data=json.dumps({"from": user, "text": text,
+                                                  "time": now.isoformat(timespec="seconds")}).encode(),
                                  headers={"Content-Type": "application/json"})
     started = time.monotonic()
     with urllib.request.urlopen(req, timeout=600) as r:
@@ -90,12 +91,12 @@ def save(run):
 
 @mira.action
 def delivery(sku, qty):
-    stock_db(f"db.adjust({sku!r}, {int(qty)}, 'delivery')")
+    stock_db(f"db.adjust({sku!r}, {int(qty)}, 'delivery', {mira.now().isoformat(timespec='seconds')!r})")
 
 
 @mira.action
 def damage(sku, qty):
-    stock_db(f"db.adjust({sku!r}, {-int(qty)}, 'damaged')")
+    stock_db(f"db.adjust({sku!r}, {-int(qty)}, 'damaged', {mira.now().isoformat(timespec='seconds')!r})")
 
 
 @mira.condition

@@ -6,6 +6,9 @@ GET  /items/<sku>
 POST /items/<sku>/adjust            {"change": -3, "reason": "damaged"}
 POST /orders                        {"customer": "Kaveri Motors", "lines": [{"sku": "BLT-M8-40", "qty": 100}]}
 GET  /orders/<id>
+GET  /moves?sku=...&since=...       stock moves, oldest first (both filters optional)
+
+POSTs take an optional "at" (an ISO time) to record instead of now.
 """
 import json
 import os
@@ -51,6 +54,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, {"items": db.find_items(query.get("q"))})
             elif len(parts) == 2 and parts[0] == "items":
                 self.send(200, db.get_item(parts[1]))
+            elif parts == ["moves"]:
+                self.send(200, {"moves": db.list_moves(query.get("sku"), query.get("since"))})
             elif len(parts) == 2 and parts[0] == "orders" and parts[1].isdecimal():
                 self.send(200, db.get_order(int(parts[1])))
             else:
@@ -63,10 +68,10 @@ class Handler(BaseHTTPRequestHandler):
         def go():
             if len(parts) == 3 and parts[0] == "items" and parts[2] == "adjust":
                 b = self.body()
-                self.send(200, db.adjust(parts[1], b.get("change"), b.get("reason")))
+                self.send(200, db.adjust(parts[1], b.get("change"), b.get("reason"), b.get("at")))
             elif parts == ["orders"]:
                 b = self.body()
-                self.send(201, db.place_order(b.get("customer"), b.get("lines")))
+                self.send(201, db.place_order(b.get("customer"), b.get("lines"), b.get("at")))
             else:
                 self.send(404, {"error": "Not found."})
         self.handle_errors(go)

@@ -45,7 +45,15 @@ class Invalid(Exception):
     pass
 
 
-def now():
+def now(at=None):
+    """The time to record: `at` (an ISO time the caller gives, such as a scenario's clock) or now."""
+    if at is not None:
+        if not isinstance(at, str):
+            raise Invalid("at must be an ISO time.")
+        try:
+            return datetime.fromisoformat(at).isoformat(timespec="seconds")
+        except ValueError:
+            raise Invalid("at must be an ISO time.")
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
@@ -95,8 +103,8 @@ def whole_number(value, name):
     return value
 
 
-def adjust(sku, change, reason):
-    """Add (positive change) or remove (negative) stock, with a reason."""
+def adjust(sku, change, reason, at=None):
+    """Add (positive change) or remove (negative) stock, with a reason. at: when (default now)."""
     change = whole_number(change, "change")
     if change == 0:
         raise Invalid("change can't be 0.")
@@ -108,16 +116,18 @@ def adjust(sku, change, reason):
             raise Invalid(f"Only {item['qty']} of {sku} in stock.")
         conn.execute("UPDATE items SET qty = qty + ? WHERE sku = ?", (change, sku))
         conn.execute("INSERT INTO moves (sku, change, reason, at) VALUES (?, ?, ?, ?)",
-                     (sku, change, reason.strip(), now()))
+                     (sku, change, reason.strip(), now(at)))
         return get_item(sku, conn)
 
 
-def place_order(customer, lines):
-    """lines: [{"sku": ..., "qty": ...}]. Takes the stock out, or fails without changing anything."""
+def place_order(customer, lines, at=None):
+    """lines: [{"sku": ..., "qty": ...}]. Takes the stock out, or fails without changing anything.
+    at: when (default now)."""
     if not isinstance(customer, str) or not customer.strip():
         raise Invalid("A customer is required.")
     if not isinstance(lines, list) or not lines:
         raise Invalid("An order needs at least one line.")
+    when = now(at)
     with connect() as conn:
         checked = []
         for line in lines:
@@ -135,14 +145,30 @@ def place_order(customer, lines):
             if needed[item["sku"]] > item["qty"]:
                 raise Invalid(f"Only {item['qty']} of {item['sku']} in stock.")
         order_id = conn.execute("INSERT INTO orders (customer, created_at) VALUES (?, ?)",
-                                (customer.strip(), now())).lastrowid
+                                (customer.strip(), when)).lastrowid
         for item, qty in checked:
             conn.execute("INSERT INTO order_lines (order_id, sku, qty, unit_price) VALUES (?, ?, ?, ?)",
                          (order_id, item["sku"], qty, item["unit_price"]))
             conn.execute("UPDATE items SET qty = qty - ? WHERE sku = ?", (qty, item["sku"]))
             conn.execute("INSERT INTO moves (sku, change, reason, at) VALUES (?, ?, ?, ?)",
-                         (item["sku"], -qty, f"order {order_id}", now()))
+                         (item["sku"], -qty, f"order {order_id}", when))
         return get_order(order_id, conn)
+
+
+def list_moves(sku=None, since=None):
+    """Stock moves, oldest first: deliveries, write-offs, orders. since: an ISO date or time."""
+    sql, args = "SELECT m.id, m.sku, i.name, m.change, m.reason, m.at FROM moves m JOIN items i USING (sku)", []
+    where = []
+    if sku:
+        where.append("m.sku = ?")
+        args.append(sku)
+    if since:
+        where.append("m.at >= ?")
+        args.append(since)
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(sql + " ORDER BY m.id", args)]
 
 
 def get_order(order_id, conn=None):
