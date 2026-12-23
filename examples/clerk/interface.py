@@ -13,6 +13,9 @@ Templates:   {stock:<sku>}               how many are in stock right now
 The clerk keeps the whole team's conversation and sends all of it with every message, so a long
 scenario gets slower and costlier as it goes, and could in the end exceed the model's context.
 A week of messages is fine.
+
+If the clerk gives up on an answer (its step limit), the reply's meta has "step_limit": true. It
+doesn't change the score or the exit code, so a script that sums up runs should look for it.
 """
 import json
 import subprocess

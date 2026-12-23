@@ -147,23 +147,23 @@ def test_clock_never_goes_back(run_scenario):
     r = run_scenario("""!start_time 2027-01-04 09:00 UTC
 !user Priya
 !time +1d 10:30
-!later 2h
-Priya: later
+Priya: take an hour
 !time +1d 11:00
 Priya: earlier
 """)
     assert r.code == 0, r.screen
     warnings = [e["warning"] for e in r.chat if "warning" in e]
-    # !later 2h has already carried the clock to 12:30, past the !time 11:00
-    assert warnings == ["!time 2027-01-05 11:00 (line 6) has already passed: the clock is at "
-                        "2027-01-05 12:30 and only moves forward, so the run carries on late"]
-    assert "⚠ !time 2027-01-05 11:00 (line 6)" in r.screen
-    # Priya's second message carries on at 12:30, not back at 11:00, and on_time isn't called for it
-    assert [m["time"][:16] for m in r.chat if m.get("text") == "earlier"] == ["2027-01-05T12:30"]
-    assert [l for l in r.log.splitlines() if l.startswith("hook on_time")][-1] == "hook on_time 2027-01-05 12:30"
+    # The slow reply has already carried the clock to 11:30, past the !time 11:00: --check can't
+    # know that, so it's a warning at run time
+    assert warnings == ["!time 2027-01-05 11:00 (line 5) has already passed: the clock is at "
+                        "2027-01-05 11:30 and only moves forward, so the run carries on late"]
+    assert "⚠ !time 2027-01-05 11:00 (line 5)" in r.screen
+    # Priya's second message carries on at 11:30, not back at 11:00, and on_time isn't called for it
+    assert [m["time"][:16] for m in r.chat if m.get("text") == "earlier"] == ["2027-01-05T11:30"]
+    assert [l for l in r.log.splitlines() if l.startswith("hook on_time")][-1] == "hook on_time 2027-01-05 10:30"
     p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
-    assert "⚠ !time 2027-01-05 11:00 (line 6)" in p.stdout
+    assert "⚠ !time 2027-01-05 11:00 (line 5)" in p.stdout
 
 
 def test_agent_failure_stops_run_but_saves(run_scenario):

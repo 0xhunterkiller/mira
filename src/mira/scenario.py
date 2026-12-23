@@ -223,8 +223,12 @@ def read(path, registry):
     start, users = None, []
     top = []
     stack = []  # open !if blocks: (If, which list we're adding to)
-    last_time = None  # (when, line) of the latest !time on the way here: the clock only moves forward
-    times = []  # for each open !if: [last_time before it, last_time at the end of its then-branch]
+    # The earliest the clock can be at this point, as (when, line, the step that set it): !start_time,
+    # then each !time sets it and each !later adds its gap. The clock only moves forward, so a !time
+    # before it is a mistake in the scenario. (A slow reply can make the real clock later still;
+    # that only warns, at run time.)
+    earliest = None
+    times = []  # for each open !if: [earliest before it, earliest at the end of its then-branch]
 
     def add(step):
         (stack[-1][1] if stack else top).append(step)
@@ -254,6 +258,7 @@ def read(path, registry):
                 if top or stack:
                     raise ScenarioError(f"line {n}: !start_time must come before any other step")
                 start = parse_start(rest, n)
+                earliest = (start, n, f"!start_time {rest}")
             elif word == "user":
                 if not rest or any(c in rest for c in ":|{}") or rest[0] in "#@!":
                     raise ScenarioError(f"line {n}: !user <name>, without : | {{ or }}, and not starting "
@@ -264,15 +269,17 @@ def read(path, registry):
             elif word == "time":
                 need_start(n, "!time")
                 when = parse_when(rest, start, n)
-                if last_time and when < last_time[0]:
-                    raise ScenarioError(f"line {n}: !time {rest} ({when:%Y-%m-%d %H:%M}) is before the !time on "
-                                        f"line {last_time[1]} ({last_time[0]:%Y-%m-%d %H:%M}). The clock only "
-                                        f"moves forward")
-                last_time = (when, n)
+                if when < earliest[0]:
+                    raise ScenarioError(f"line {n}: !time {rest} ({when:%Y-%m-%d %H:%M}) is before "
+                                        f"{earliest[0]:%Y-%m-%d %H:%M}, the earliest the clock can be after "
+                                        f"line {earliest[1]} ({earliest[2]}). The clock only moves forward")
+                earliest = (when, n, f"!time {rest}")
                 add(Time(n, when))
             elif word == "later":
                 need_start(n, "!later")
-                add(Later(n, parse_gap(rest, n), rest))
+                gap = parse_gap(rest, n)
+                earliest = (earliest[0] + gap, n, f"!later {rest}")
+                add(Later(n, gap, rest))
             elif word == "you":
                 need_start(n, "!you")
                 need_user(rest, n)
@@ -282,7 +289,7 @@ def read(path, registry):
                 block = If(n, *parse_condition(word, rest, registry, n))
                 add(block)
                 stack.append((block, block.then))
-                times.append([last_time, None])
+                times.append([earliest, None])
             elif word == "expect":
                 need_start(n, "!expect")
                 label = ""
@@ -301,15 +308,14 @@ def read(path, registry):
                 if stack[-1][1] is stack[-1][0].otherwise:
                     raise ScenarioError(f"line {n}: a second !else for the !if on line {stack[-1][0].line}")
                 stack[-1] = (stack[-1][0], stack[-1][0].otherwise)
-                times[-1][1], last_time = last_time, times[-1][0]  # the else branch starts where the !if did
+                times[-1][1], earliest = earliest, times[-1][0]  # the else branch starts where the !if did
             elif word == "endif":
                 if not stack:
                     raise ScenarioError(f"line {n}: !endif without an !if")
                 stack.pop()
                 _, then_end = times.pop()
                 # after the block, the later of the two branches' clocks (the then-branch may be the only one)
-                ends = [t for t in (last_time, then_end) if t]
-                last_time = max(ends, key=lambda t: t[0]) if ends else None
+                earliest = max((t for t in (earliest, then_end) if t), key=lambda t: t[0])
             else:
                 raise ScenarioError(f"line {n}: unknown built-in !{word}")
         elif line.startswith("@"):

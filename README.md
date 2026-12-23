@@ -63,8 +63,8 @@ The clock starts at `!start_time` and only moves forward. While the agent answer
 real time, so a slow reply makes the next line a little later, as it would in real life. `!later`
 counts from when the reply came back (`call_agent` returned), so it can never land in the past.
 A `!time` can: if a slow reply has already carried the clock past it, the run carries on late and
-mira warns (⚠). A `!time` earlier than the one before it in the file is a mistake, and `--check`
-says so. Each jump calls the interface's `on_time`. `call_agent` should return when the
+mira warns (⚠). A `!time` the clock must already have passed (earlier than the `!start_time`,
+`!time` and `!later` steps before it add up to) is a mistake in the scenario, and `--check` says so. Each jump calls the interface's `on_time`. `call_agent` should return when the
 agent has finished, not just when it first answers.
 
 Actions and messages do different jobs. An action changes the world directly and never talks to

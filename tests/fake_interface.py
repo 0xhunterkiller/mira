@@ -5,6 +5,7 @@ Messages:   containing "fail"     → call_agent raises
             containing "with meta" → a Reply with thinking, tool_calls and meta
             containing "bad meta", "bad thinking", "bad tool" → a Reply with that field wrong
             containing "string thinking" → Reply(thinking="one string"), which mira refuses
+            containing "take an hour" → as if the reply took an hour: the scenario clock moves on 1h
             "tell <name> <text>"  → sends <text> to <name>, replies "told <name>"
             anything else         → replies "echo: <text> @ <HH:MM>"
 Actions:    @set <flag> | <value>      @boom (raises)
@@ -20,6 +21,10 @@ flags = {}
 @mira.call_agent
 def talk(user, text, now):
     print(f"agent got from {user}: {text}")
+    if "take an hour" in text:  # a slow reply, without waiting an hour: reach into mira's clock
+        from datetime import timedelta
+        clock = mira.engine.CURRENT.clock
+        clock.set(clock.now() + timedelta(hours=1))
     if "fail" in text:
         raise RuntimeError("the agent fell over")
     if "silent" in text:

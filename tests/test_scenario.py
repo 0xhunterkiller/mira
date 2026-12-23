@@ -85,7 +85,8 @@ def test_time_in_branches(parse):
     # Each branch starts from the clock before the !if; after it, the later branch's clock counts.
     parse(START + "!time +1d 10:00\n!if low A\n!time +1d 12:00\n!else\n!time +1d 11:00\n!endif\n"
           "!time +1d 12:00\n")
-    with pytest.raises(ScenarioError, match="line 10: !time \\+1d 11:30 .* is before the !time on line 6"):
+    with pytest.raises(ScenarioError, match=r"line 10: !time \+1d 11:30 .* is before 2027-01-05 12:00, the "
+                                            r"earliest the clock can be after line 6 \(!time \+1d 12:00\)"):
         parse(START + "!time +1d 10:00\n!if low A\n!time +1d 12:00\n!else\n!time +1d 11:00\n!endif\n"
               "!time +1d 11:30\n")
 
@@ -146,8 +147,17 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "!time 2027-01-06 14:00\n", "line 4: '2027-01-06 14:00' should look like +1d 09:30"),
     (START + "!time +1d 25:00\n", "line 4: '+1d 25:00' isn't a time of day"),
     (START + "!time +1d 09:00\n!time +0d 10:00\n",
-     "line 5: !time +0d 10:00 (2027-01-04 10:00) is before the !time on line 4 (2027-01-05 09:00). The clock "
-     "only moves forward"),
+     "line 5: !time +0d 10:00 (2027-01-04 10:00) is before 2027-01-05 09:00, the earliest the clock can be "
+     "after line 4 (!time +1d 09:00). The clock only moves forward"),
+    (START + "!later 1h30m\n!time +0d 09:30\n",
+     "line 5: !time +0d 09:30 (2027-01-04 09:30) is before 2027-01-04 10:30, the earliest the clock can be "
+     "after line 4 (!later 1h30m)"),
+    (START + "!time +0d 08:00\n",
+     "line 4: !time +0d 08:00 (2027-01-04 08:00) is before 2027-01-04 09:00, the earliest the clock can be "
+     "after line 1 (!start_time 2027-01-04 09:00 Asia/Kolkata)"),
+    (START + "!time +0d 10:00\n!if low A\n!later 2h\n!endif\n!time +0d 11:00\n",
+     "line 8: !time +0d 11:00 (2027-01-04 11:00) is before 2027-01-04 12:00, the earliest the clock can be "
+     "after line 6 (!later 2h)"),
     (START + "!later soon\n", "line 4: 'soon' should look like 5m, 2h, 1d or 1h30m"),
     (START + "!later 5\n", "line 4: '5' should look like 5m"),
     (START + "!later 0m\n", "line 4: '0m' should look like 5m"),
