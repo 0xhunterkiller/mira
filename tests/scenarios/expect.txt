@@ -2,6 +2,6 @@
 !start_time 2027-01-04 09:00
 !user Priya
 @set color | red
-!expect flag color | red
+!expect flag color | {flag:color}
 !expect "not blue" not flag color | blue
 Priya: still here

@@ -62,33 +62,25 @@ def test_expect(parse):
     first, block = s.steps
     assert first == Expect(4, False, "low", ["A"])
     assert block.then == [Expect(6, True, "low", ["{stock:B}"])]
+    (labelled,) = parse(START + '!expect "nuts counted once" not low A\n').steps
+    assert labelled == Expect(4, True, "low", ["A"], "nuts counted once")
 
 
 def test_trailing_comments_on_steps(parse):
     steps = parse(START + "@deliver A | 3  # three of them\n!if low A # check\nPriya: order #1 # stays\n"
-                  "!endif   # done\n@deliver a\\#1 | 2\n").steps
+                  "!endif   # done\n@deliver invoice #BF-2291 | 2\n@deliver x \\# y | 3\n"
+                  '!expect "stock # check" low A # trailing\n').steps
     assert steps[0] == Action(4, "deliver", ["A", "3"])
     assert steps[1].args == ["A"] and steps[1].then == [Message(6, "Priya", "order #1 # stays")]
-    assert steps[2] == Action(8, "deliver", ["a#1", "2"])
-
-
-def test_hash_without_a_space_is_not_a_comment(parse):
-    steps = parse(START + "@deliver invoice #BF-2291 arrived | 2 # two\n"
-                  '!expect "stock # check" low A # trailing\n@deliver x \\# y | 3\n').steps
-    assert steps[0] == Action(4, "deliver", ["invoice #BF-2291 arrived", "2"])
-    assert steps[1] == Expect(5, False, "low", ["A"], "stock # check")
-    assert steps[2] == Action(6, "deliver", ["x # y", "3"])
+    assert steps[2] == Action(8, "deliver", ["invoice #BF-2291", "2"])  # no space after #: not a comment
+    assert steps[3] == Action(9, "deliver", ["x # y", "3"])
+    assert steps[4] == Expect(10, False, "low", ["A"], "stock # check")  # a label is never cut
 
 
 def test_byte_order_mark(tmp_path, registry):
     path = tmp_path / "bom.txt"
     path.write_text(START + "Priya: hi\n", encoding="utf-8-sig")
     assert read(path, registry).steps == [Message(4, "Priya", "hi")]
-
-
-def test_expect_label(parse):
-    (step,) = parse(START + '!expect "nuts counted once" not low A\n').steps
-    assert step == Expect(4, True, "low", ["A"], "nuts counted once")
 
 
 def test_comments_blank_lines_and_indentation(parse):

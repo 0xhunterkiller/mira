@@ -1,5 +1,7 @@
 """Whole runs: the fake interface in its own process, through mira.run()."""
 import csv
+import subprocess
+import sys
 
 import pytest
 
@@ -17,6 +19,7 @@ def test_basic_messages(run_scenario):
         ("agent", "Priya", "told Arjun"),
     ]
     assert r.chat[0]["time"] == "2027-01-04T09:00:00+05:30"
+    assert "expects:" not in r.screen  # no !expect, no table
 
 
 def test_run_folder_contents(run_scenario):
@@ -53,7 +56,7 @@ def test_branches(run_scenario):
 
 
 def test_expect_all_pass(run_scenario):
-    r = run_scenario("expect.txt")
+    r = run_scenario("expect.txt")  # its first !expect takes a template: filled in before the check
     assert r.code == 0, r.screen
     expects = [(e["step"], e["expect"], e["line"], e.get("label")) for e in r.chat if "expect" in e]
     assert expects == [("!expect flag color | red", True, 5, None),
@@ -62,6 +65,9 @@ def test_expect_all_pass(run_scenario):
     assert '!expect "not blue" not flag color | blue → ✓' in r.screen
     assert "expects:\n  ✓  line 5    flag color | red\n  ✓  line 6    not blue\nscore: 2/2" in r.screen
     assert [t for who, _, t in r.messages() if who == "Priya"] == ["still here"]
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert '!expect "not blue" not flag color | blue → ✓' in p.stdout
 
 
 def test_expect_failure_carries_on_and_exits_2(run_scenario):
@@ -80,6 +86,10 @@ Priya: after the expects
     assert "score: 1/3" in r.screen
     assert ("Priya", "agent", "after the expects") in r.messages()
     assert "Done:" in r.screen
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert "!expect flag color | blue → ✗ (line 4)" in p.stdout
+    assert "!expect flag color | red → ✓" in p.stdout
 
 
 def test_expect_in_skipped_branch_is_not_counted(run_scenario):
@@ -106,11 +116,6 @@ def test_broken_run_with_failed_expect_exits_1_and_shows_summary(run_scenario):
     assert r.code == 1, r.screen
     assert "  ✗  line 3    flag color | red\nscore: 0/1" in r.screen
     assert r.screen.index("score:") < r.screen.index("Stopped:")
-
-
-def test_no_expects_no_summary(run_scenario):
-    r = run_scenario("basic.txt")
-    assert r.code == 0 and "expects:" not in r.screen
 
 
 def test_templates(run_scenario):
