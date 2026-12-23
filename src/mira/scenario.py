@@ -10,8 +10,10 @@
   !if [not] <condition> [args | ...]            a block, run if the interface's condition says so.
   !else                                         Blocks end at !endif and can be nested; indentation
   !endif                                        is up to you
-  !expect [not] <condition> [args | ...]        record whether the condition holds (✓ or ✗) and
-                                                carry on. Any ✗ makes the run exit with code 2
+  !expect ["label"] [not] <condition> [args | ...]
+                                                record whether the condition holds (✓ or ✗) and
+                                                carry on. The run ends with a table of them and a
+                                                score. Any ✗ makes the run exit with code 2
   @<action> [args | ...]                        call the interface's action, with these arguments.
                                                 Write \\| for a | inside an argument
   Priya: <text>                                 a message from a declared user
@@ -79,6 +81,7 @@ class Expect:
     negate: bool
     name: str
     args: list
+    label: str = ""
 
 
 @dataclass
@@ -234,7 +237,13 @@ def read(path, registry):
                 stack.append((block, block.then))
             elif word == "expect":
                 need_start(n, "!expect")
-                add(Expect(n, *parse_condition(word, rest, registry, n)))
+                label = ""
+                if rest.startswith('"'):
+                    label, quote, rest = rest[1:].partition('"')
+                    label, rest = label.strip(), rest.strip()
+                    if not quote or not label:
+                        raise ScenarioError(f'line {n}: !expect "<label>" ... needs a label and a closing "')
+                add(Expect(n, *parse_condition(word, rest, registry, n), label))
             elif word == "else":
                 if not stack:
                     raise ScenarioError(f"line {n}: !else without an open !if")

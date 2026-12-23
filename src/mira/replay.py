@@ -79,6 +79,8 @@ def line(event):
             taken = event.get("result")
             return f"{stamp} {paint(step + (' → yes' if taken else ' → no'), MAGENTA)}"
         if step.startswith("!expect"):
+            if event.get("label"):
+                step = step.replace("!expect", f'!expect "{event["label"]}"', 1)
             if event.get("expect"):
                 return f"{stamp} {paint(step + ' → ✓', MAGENTA)}"
             failed = f"{step} → ✗ (line {event.get('line')})"
