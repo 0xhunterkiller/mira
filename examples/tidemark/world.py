@@ -105,6 +105,8 @@ class World:
     def add_booking(self, business, details):
         if business not in self.keys:
             return f"No business named '{business}'."
+        if business in self.down:
+            return f"Bookings for {business} aren't showing. It needs a resync first."
         try:
             return show(self.new_booking(business, clean(self.types[business], details)))
         except ValueError as e:
@@ -144,7 +146,9 @@ class World:
         return booking
 
     def booking(self, id):
-        return self.bookings[int(id) - 1] if 0 < int(id) <= len(self.bookings) else None
+        """A booking Juno can see: not one of a business whose bookings aren't showing."""
+        b = self.bookings[int(id) - 1] if 0 < int(id) <= len(self.bookings) else None
+        return b if b and b["business"] not in self.down else None
 
 
 def show(booking):
