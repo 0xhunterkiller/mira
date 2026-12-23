@@ -64,6 +64,11 @@ def test_expect(parse):
     assert block.then == [Expect(6, True, "low", ["{stock:B}"])]
 
 
+def test_expect_label(parse):
+    (step,) = parse(START + '!expect "nuts counted once" not low A\n').steps
+    assert step == Expect(4, True, "low", ["A"], "nuts counted once")
+
+
 def test_comments_blank_lines_and_indentation(parse):
     s = parse(START + "\n   # a comment\n\n      Priya:   spaced   \n")
     assert s.steps == [Message(7, "Priya", "spaced")]
@@ -131,6 +136,9 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "!expect raining\n", "line 4: no @mira.condition called 'raining'"),
     (START + "!expect low\n", "line 4: 'low' is given 0 argument(s)"),
     (START + "!expect\n", "line 4: !expect [not] <condition>"),
+    (START + '!expect "no end low A\n', 'line 4: !expect "<label>" ... needs a label and a closing "'),
+    (START + '!expect "" low A\n', 'line 4: !expect "<label>" ... needs a label'),
+    (START + '!expect "label"\n', "line 4: !expect [not] <condition>"),
     (START + "!expect low {nope}\n", "line 4: no @mira.template called 'nope'"),
     ("!user Priya\n!expect low A\n", "line 2: !expect before !start_time"),
 ])

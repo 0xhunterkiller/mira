@@ -55,10 +55,12 @@ def test_branches(run_scenario):
 def test_expect_all_pass(run_scenario):
     r = run_scenario("expect.txt")
     assert r.code == 0, r.screen
-    expects = [(e["step"], e["expect"], e["line"]) for e in r.chat if "expect" in e]
-    assert expects == [("!expect flag color | red", True, 5), ("!expect not flag color | blue", True, 6)]
+    expects = [(e["step"], e["expect"], e["line"], e.get("label")) for e in r.chat if "expect" in e]
+    assert expects == [("!expect flag color | red", True, 5, None),
+                       ("!expect not flag color | blue", True, 6, "not blue")]
     assert "!expect flag color | red → ✓" in r.screen
-    assert "expects: 2 passed, 0 failed" in r.screen
+    assert '!expect "not blue" not flag color | blue → ✓' in r.screen
+    assert "expects:\n  ✓  line 5    flag color | red\n  ✓  line 6    not blue\nscore: 2/2" in r.screen
     assert [t for who, _, t in r.messages() if who == "Priya"] == ["still here"]
 
 
@@ -74,7 +76,8 @@ Priya: after the expects
     assert r.code == 2, r.screen
     assert [e["expect"] for e in r.chat if "expect" in e] == [False, False, True]
     assert "!expect flag color | blue → ✗ (line 4)" in r.screen
-    assert "expects: 1 passed, 2 failed (lines 4, 5)" in r.screen
+    assert "  ✗  line 4    flag color | blue\n  ✗  line 5    not flag color | red\n" in r.screen
+    assert "score: 1/3" in r.screen
     assert ("Priya", "agent", "after the expects") in r.messages()
     assert "Done:" in r.screen
 
@@ -91,7 +94,7 @@ def test_expect_in_skipped_branch_is_not_counted(run_scenario):
 """)
     assert r.code == 0, r.screen
     assert [(e["line"], e["expect"]) for e in r.chat if "expect" in e] == [(7, True)]
-    assert "expects: 1 passed, 0 failed" in r.screen
+    assert "score: 1/1" in r.screen and "line 5 " not in r.screen
 
 
 def test_broken_run_with_failed_expect_exits_1_and_shows_summary(run_scenario):
@@ -101,8 +104,8 @@ def test_broken_run_with_failed_expect_exits_1_and_shows_summary(run_scenario):
 @boom
 """)
     assert r.code == 1, r.screen
-    assert "expects: 0 passed, 1 failed (line 3)" in r.screen
-    assert r.screen.index("expects:") < r.screen.index("Stopped:")
+    assert "  ✗  line 3    flag color | red\nscore: 0/1" in r.screen
+    assert r.screen.index("score:") < r.screen.index("Stopped:")
 
 
 def test_no_expects_no_summary(run_scenario):

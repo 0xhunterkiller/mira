@@ -77,7 +77,7 @@ class Engine:
         self.clock = Clock(scenario.start)
         self.run = Run(scenario, output, self.clock)
         self.tee = Tee(output)
-        self.passed, self.failed = 0, []  # !expect results; failed holds line numbers
+        self.expects = []  # (line, label or the condition as run, held) for each !expect that ran
 
     # --- calling the interface ---
 
@@ -206,13 +206,10 @@ class Engine:
                 self.steps(s.then if taken else s.otherwise)
             elif isinstance(s, Expect):
                 line, held = self.evaluate("!expect", s)
-                self.step(line, expect=held, line=s.line)
-                if held:
-                    self.passed += 1
-                    self.show(f"{line} → ✓")
-                else:
-                    self.failed.append(s.line)
-                    self.show(f"{line} → ✗ (line {s.line})")
+                self.step(line, expect=held, line=s.line, **({"label": s.label} if s.label else {}))
+                self.expects.append((s.line, s.label or line.removeprefix("!expect "), held))
+                shown = line.replace("!expect", f'!expect "{s.label}"', 1) if s.label else line
+                self.show(f"{shown} → ✓" if held else f"{shown} → ✗ (line {s.line})")
 
     def evaluate(self, word, s):
         """Run an !if or !expect's condition. Returns (the line as run, whether it holds after not)."""
@@ -224,14 +221,19 @@ class Engine:
         line = f"{word} {'not ' if s.negate else ''}{s.name} {' | '.join(args)}".rstrip()
         return line, holds != s.negate
 
+    @property
+    def failed(self):
+        return any(not held for _, _, held in self.expects)
+
     def say_summary(self):
-        """Print the !expect count, if any ran. A run that broke or was interrupted still shows it."""
-        if not self.passed and not self.failed:
+        """Print the !expect table and score, if any ran. A run that broke or was interrupted still
+        shows it."""
+        if not self.expects:
             return
-        text = f"expects: {self.passed} passed, {len(self.failed)} failed"
-        if self.failed:
-            text += f" (line{'s' if len(self.failed) > 1 else ''} {', '.join(map(str, self.failed))})"
-        say(f"\n{text}")
+        rows = [f"  {'✓' if held else '✗'}  line {line:<4} {self.out.scrub(text)}"
+                for line, text, held in self.expects]
+        passed = sum(held for _, _, held in self.expects)
+        say("\nexpects:\n" + "\n".join(rows) + f"\nscore: {passed}/{len(self.expects)}")
 
     def go(self):
         """Run the whole scenario. @on_end and the final @reset always happen."""

@@ -53,7 +53,7 @@ Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
 | `!time +Nd HH:MM` or `!time <date> <time>` | move the clock. `+Nd` counts days from the start date |
 | `@<action> a \| b` | change the world around the agent, through one of the interface's actions. The agent isn't told |
 | `!if [not] <condition> a \| b` ... `!else` ... `!endif` | run lines only if the interface's condition holds. Blocks can be nested; indentation is up to you |
-| `!expect [not] <condition> a \| b` | record whether the interface's condition holds (✓ or ✗) and carry on |
+| `!expect ["label"] [not] <condition> a \| b` | record whether the interface's condition holds (✓ or ✗) and carry on. The run ends with a table and a score |
 | `!you <user>` | pause and type messages yourself, as that user. An empty line continues |
 
 `@` is always yours; `!` is always mira's. There are no loops.
@@ -78,16 +78,27 @@ Priya: One hose roll got cut by the forklift, I've already written it off. What'
 ```
 
 `!expect` checks the world at a point in the run, with the same conditions as `!if`. A ✗ doesn't
-stop the run: what the agent does after a mistake is often the interesting part. Each result goes
-into `chat.jsonl` as `{"step": "!expect ...", "expect": true/false, "line": N}`, and at the end
-mira prints `expects: 3 passed, 1 failed (line 18)`, even if the run broke. A run with a failed
-expect exits with code 2 (0: all fine, 1: the run broke, whatever the expects said). An
-`!expect` inside an `!if` only counts when its branch runs.
+stop the run: what the agent does after a mistake is often the interesting part. An optional label
+in quotes names it; the agent never sees it. Put an `!expect` at the end of the scenario to check
+the final state.
 
 ```
 Priya: 500 M10 nuts came in. Please add them.
-!expect stock_is NUT-M10 | 680
+!expect "nuts counted once" stock_is NUT-M10 | 680
 ```
+
+At the end, even if the run broke, mira prints a table and the score:
+
+```
+expects:
+  ✓  line 18   nuts counted once
+  ✗  line 41   not moves_reason BLT-V-A42 | damaged
+score: 1/2
+```
+
+Each result is also in `chat.jsonl` as `{"step": "!expect ...", "expect": true/false, "line": N,
+"label": "..."}`. A run with a failed expect exits with code 2 (0: all fine, 1: the run broke,
+whatever the expects said). An `!expect` inside an `!if` only counts when its branch runs.
 
 In messages and arguments, templates are filled in just before the line runs:
 `{name}` and `{name:a | b}` call the interface's templates, `{!now}` (or `{!now:%A %H:%M}`) is the

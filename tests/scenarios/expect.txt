@@ -3,5 +3,5 @@
 !user Priya
 @set color | red
 !expect flag color | red
-!expect not flag color | blue
+!expect "not blue" not flag color | blue
 Priya: still here
