@@ -48,9 +48,9 @@ Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
 |---|---|
 | `# ...` | a comment, on a line of its own. On a `!` or `@` line, ` # ...` at the end is a comment too; `#12` isn't (write `\#` for a `# ` that isn't a comment). In a message, `#` is just text |
 | `!start_time <date> <time> [timezone]` | required, before other steps. The timezone defaults to this machine's |
-| `!user <name>` | declare someone. Only declared users can send messages |
+| `!user <name>` | declare someone. Only declared users can send messages. A name can't contain `:` `\|` `{` `}` or start with `#` `@` `!` |
 | `<user>: <text>` | a message to the agent |
-| `!time +Nd HH:MM` or `!time <date> <time>` | move the clock. `+Nd` counts days from the start date |
+| `!time +Nd HH:MM` or `!time <date> <time>` | move the clock. `+Nd` counts days from the start date. The clock runs on in real time between steps, so if a slow reply has already carried it past this time, mira warns (⚠) and sets it back |
 | `@<action> a \| b` | change the world around the agent, through one of the interface's actions. The agent isn't told |
 | `!if [not] <condition> a \| b` ... `!else` ... `!endif` | run lines only if the interface's condition holds. Blocks can be nested; indentation is up to you |
 | `!expect ["label"] [not] <condition> a \| b` | record whether the interface's condition holds (✓ or ✗) and carry on. The run ends with a table and a score |
@@ -97,8 +97,11 @@ score: 1/2
 ```
 
 Each result is also in `chat.jsonl` as `{"step": "!expect ...", "expect": true/false, "line": N,
-"label": "..."}`. A run with a failed expect exits with code 2 (0: all fine, 1: the run broke,
-whatever the expects said). An `!expect` inside an `!if` only counts when its branch runs.
+"label": "..."}`. An `!expect` inside an `!if` only counts when its branch runs.
+
+Exit codes: 0 when everything ran and every expect held; 2 when the run finished but an expect
+failed; 1 when the scenario has a mistake or the run broke (whatever the expects said); 130 on
+Ctrl-C.
 
 In messages and arguments, templates are filled in just before the line runs:
 `{name}` and `{name:a | b}` call the interface's templates, `{!now}` (or `{!now:%A %H:%M}`) is the
@@ -131,13 +134,16 @@ def wipe(): ...                        # make the agent's state empty (at the st
 @mira.on_start
 def start(run): ...                    # bring the agent up
 @mira.on_end
-def save(run): ...                     # save state into run.folder (runs even if the run fails)
+def save(run): ...                     # save state into run.folder (runs even if the run fails, once on_start finished)
 @mira.on_time
 def tick(now): ...                     # the clock moved: tell the agent, if it can be told
 
 mira.run()
 ```
 
+- A scenario calls an action, condition or template by its function's name, or by another name:
+  `@mira.action(name="restock")`. Names use letters, digits and `_`. Hooks work with or without
+  brackets: `@mira.reset` or `@mira.reset()`.
 - Conditions must return `True` or `False`, templates `str`, and `call_agent`
   `str`, `None` or `mira.Reply`. Anything else stops the run.
 - `mira.Reply` carries more than the text. Every field except `text` is optional, and all of
@@ -156,13 +162,18 @@ mira.run()
 - A run saves everything the agent saw, as it is. Don't give the agent real credentials through
   a scenario: your world can accept made-up ones. Keys your interface or agent needs (a model API
   key) belong in `.env` or the environment, which runs never copy.
-- `thinking`, `tool_calls` and `sent` must be lists; a single string is refused.
+- `thinking`, `tool_calls` and `sent` must be lists; a single string is refused. Each `sent` item
+  is a `(to, text)` pair of strings.
 - `mira.now()` is the scenario time, and `mira.log(...)` writes to the run's `interface.log`.
   So does `print` inside interface functions, and mira adds the traceback when one fails. Nothing
   else goes there: output from `logging` or a subprocess only shows on screen. To keep it, capture
   it and `print` it or pass it to `mira.log`.
 - If any interface function fails, the run stops, but `on_end` and `reset` still run. `on_end`
-  is skipped only if `reset` or `on_start` failed, since then there's nothing to save.
+  is skipped only if `reset` or `on_start` failed, since then there's nothing to save. The screen
+  lists every failure in order, so a failing `on_end` doesn't hide the first.
+- An interface can be split over several files, but the others mustn't `import` the interface
+  file itself: Python would load it a second time and register everything twice. Put what they
+  share in a separate module.
 
 ## What a run saves
 
@@ -180,7 +191,8 @@ runs/
 ```
 
 To play a run back: messages, replies with their thinking, tool calls and `meta`, actions (`⚙`),
-time jumps, `!if` and `!expect` results:
+time jumps, `!if` and `!expect` results, warnings (`⚠`), errors (`✗`), and the expects table at
+the end:
 
 ```bash
 python -m mira.replay                  # the latest run in ./runs

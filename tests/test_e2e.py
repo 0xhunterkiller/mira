@@ -90,6 +90,7 @@ Priya: after the expects
                        capture_output=True, text=True)
     assert "!expect flag color | blue → ✗ (line 4)" in p.stdout
     assert "!expect flag color | red → ✓" in p.stdout
+    assert "expects:\n  ✗  line 4    flag color | blue" in p.stdout and "score: 1/3" in p.stdout
 
 
 def test_expect_in_skipped_branch_is_not_counted(run_scenario):
@@ -135,6 +136,26 @@ def test_time(run_scenario):
                                              "echo: a date @ 16:45"]
     assert "hook on_time 2027-01-05 10:30" in r.log
     assert "hook on_time 2027-01-10 16:45" in r.log
+    assert not any("warning" in e for e in r.chat)  # +0d 09:00 right after the start isn't going back
+
+
+def test_clock_going_back_warns_and_carries_on(run_scenario):
+    r = run_scenario("""!start_time 2027-01-04 09:00 UTC
+!user Priya
+!time +1d 10:30
+Priya: later
+!time +1d 09:00
+Priya: earlier
+""")
+    assert r.code == 0, r.screen
+    warnings = [e["warning"] for e in r.chat if "warning" in e]
+    assert warnings == ["!time 2027-01-05 09:00 (line 5) is before the scenario's clock, 2027-01-05 10:30: "
+                        "the clock goes back"]
+    assert "⚠ !time 2027-01-05 09:00 (line 5)" in r.screen
+    assert ("Priya", "agent", "earlier") in r.messages()
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert "⚠ !time 2027-01-05 09:00 (line 5)" in p.stdout
 
 
 def test_agent_failure_stops_run_but_saves(run_scenario):

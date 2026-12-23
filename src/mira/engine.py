@@ -70,6 +70,13 @@ def say(text):
     CONSOLE.flush()
 
 
+def expects_table(expects):
+    """The !expect results as shown at the end of a run and by replay: (line, text, held) each."""
+    rows = [f"  {'✓' if held else '✗'}  line {line:<4} {text}" for line, text, held in expects]
+    passed = sum(held for _, _, held in expects)
+    return "expects:\n" + "\n".join(rows) + f"\nscore: {passed}/{len(expects)}"
+
+
 class Engine:
     def __init__(self, scenario, output):
         self.scenario = scenario
@@ -189,6 +196,11 @@ class Engine:
                 self.show(line)
                 self.call(f"@{s.name} (line {s.line})", REGISTRY.actions[s.name], *args)
             elif isinstance(s, Time):
+                if s.when < self.clock.now().replace(second=0, microsecond=0):  # scenarios count in minutes
+                    text = (f"!time {s.when:%Y-%m-%d %H:%M} (line {s.line}) is before the scenario's clock, "
+                            f"{self.clock.now():%Y-%m-%d %H:%M}: the clock goes back")
+                    self.out.event(self.clock.now(), warning=text)
+                    say(f"⚠ {text}")
                 self.clock.set(s.when)
                 self.step(f"!time {s.when:%Y-%m-%d %H:%M}")
                 self.hook("on_time", self.clock.now())
@@ -232,12 +244,8 @@ class Engine:
     def say_summary(self):
         """Print the !expect table and score, if any ran. A run that broke or was interrupted still
         shows it."""
-        if not self.expects:
-            return
-        rows = [f"  {'✓' if held else '✗'}  line {line:<4} {text}"
-                for line, text, held in self.expects]
-        passed = sum(held for _, _, held in self.expects)
-        say("\nexpects:\n" + "\n".join(rows) + f"\nscore: {passed}/{len(self.expects)}")
+        if self.expects:
+            say("\n" + expects_table(self.expects))
 
     def go(self):
         """Run the whole scenario. @on_end happens if @on_start finished; the final @reset always."""

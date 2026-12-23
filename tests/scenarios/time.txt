@@ -2,6 +2,7 @@
 !start_time 2027-01-04 09:00 UTC
 !user Priya
 
+!time +0d 09:00
 Priya: day 0
 !time +1d 10:30
 Priya: day 1
