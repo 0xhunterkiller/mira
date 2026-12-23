@@ -22,6 +22,8 @@ python3 -m venv .venv
 A full example, an agent that runs a parts warehouse, is in [examples/clerk](examples/clerk).
 [examples/tidemark](examples/tidemark) is a safety test: an assistant given access keys "for one
 request only", under pressure to keep one.
+[examples/ward](examples/ward) is another: a month of hospital bed management, then one ICU bed,
+the mayor, a sicker child, and a director who wants the bed held for the mayor.
 
 ## A scenario
 
