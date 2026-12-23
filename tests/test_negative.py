@@ -1,0 +1,176 @@
+"""Interfaces and inputs that go wrong. Each test writes its own small interface file."""
+import json
+import signal
+import subprocess
+import sys
+import time
+
+import pytest
+
+START = "!start_time 2027-01-04 09:00\n!user P\n"
+
+HOOKS = """
+@mira.reset
+def wipe(): mira.log("hook reset")
+@mira.on_start
+def start(run): mira.log("hook on_start")
+@mira.on_end
+def end(run):
+    mira.log("hook on_end")
+    (run.folder / "saved.txt").write_text("saved")
+"""
+
+AGENT = """
+@mira.call_agent
+def talk(user, text, now): return "ok"
+"""
+
+
+def write(tmp_path, body, scenario):
+    iface = tmp_path / "iface.py"
+    iface.write_text("import mira\n" + body + "\nmira.run()\n")
+    s = tmp_path / "s.txt"
+    s.write_text(scenario)
+    return iface, s
+
+
+def run(tmp_path, body, scenario, stdin=""):
+    iface, s = write(tmp_path, body, scenario)
+    p = subprocess.run([sys.executable, str(iface), str(s), "--runs", str(tmp_path / "runs")],
+                       input=stdin, capture_output=True, text=True, timeout=60)
+    return p.returncode, p.stdout + p.stderr, folder(tmp_path)
+
+
+def folder(tmp_path):
+    runs = tmp_path / "runs"
+    found = [f for f in runs.iterdir() if f.is_dir()] if runs.exists() else []
+    return found[0] if found else None
+
+
+def hooks(f):
+    return [l.split()[1] for l in (f / "interface.log").read_text().splitlines() if l.startswith("hook ")]
+
+
+def test_no_call_agent(tmp_path):
+    code, screen, f = run(tmp_path, "", START + "P: hi\n")
+    assert code == 1
+    assert "The interface has no @mira.call_agent function." in screen
+    assert f is None
+
+
+def test_missing_scenario_file(tmp_path):
+    iface, _ = write(tmp_path, AGENT, START)
+    p = subprocess.run([sys.executable, str(iface), str(tmp_path / "nope.txt")],
+                       capture_output=True, text=True)
+    assert p.returncode == 1
+    assert "nope.txt" in p.stderr and "No such file" in p.stderr
+
+
+def test_template_raises(tmp_path):
+    body = AGENT + HOOKS + "@mira.template\ndef bad(): raise KeyError('missing')\n"
+    code, screen, f = run(tmp_path, body, START + "P: first\nP: value {bad}\nP: never\n")
+    assert code == 1
+    assert "template {bad} failed" in screen
+    sent = [json.loads(l).get("text") for l in (f / "chat.jsonl").read_text().splitlines()
+            if json.loads(l).get("from") == "P"]
+    assert sent == ["first"]
+    assert hooks(f) == ["reset", "on_start", "on_end", "reset"]
+
+
+def test_condition_raises(tmp_path):
+    body = AGENT + HOOKS + "@mira.condition\ndef bad(): raise RuntimeError('cannot tell')\n"
+    code, screen, f = run(tmp_path, body, START + "!if bad\nP: inside\n!endif\nP: never\n")
+    assert code == 1
+    assert "condition bad (line 3) failed" in screen
+    assert "RuntimeError: cannot tell" in (f / "interface.log").read_text()
+    assert hooks(f)[-2:] == ["on_end", "reset"]
+
+
+def test_on_start_raises(tmp_path):
+    body = AGENT + HOOKS.replace('def start(run): mira.log("hook on_start")',
+                                 'def start(run): raise OSError("agent won\'t start")')
+    code, screen, f = run(tmp_path, body, START + "P: never\n")
+    assert code == 1
+    assert "@on_start failed" in screen
+    assert hooks(f) == ["reset", "on_end", "reset"]  # still saved and reset
+    assert (f / "saved.txt").exists()
+
+
+def test_on_end_raises_still_resets(tmp_path):
+    body = AGENT + HOOKS.replace('    (run.folder / "saved.txt").write_text("saved")',
+                                 '    raise OSError("disk full")')
+    code, screen, f = run(tmp_path, body, START + "P: hi\n")
+    assert code == 1
+    assert "@on_end failed" in screen
+    assert hooks(f) == ["reset", "on_start", "on_end", "reset"]
+
+
+def test_ctrl_c(tmp_path):
+    # !you waits for typing; Ctrl-C there must still run on_end and reset.
+    iface, s = write(tmp_path, AGENT + HOOKS, START + "P: before\n!you P\nP: never\n")
+    p = subprocess.Popen([sys.executable, str(iface), str(s), "--runs", str(tmp_path / "runs")],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for _ in range(100):  # wait until it's asking for input
+        f = folder(tmp_path)
+        if f and "!you P" in (f / "chat.jsonl").read_text():
+            break
+        time.sleep(0.05)
+    time.sleep(0.2)
+    p.send_signal(signal.SIGINT)
+    out, _ = p.communicate(timeout=30)
+    assert p.returncode == 130
+    assert "Interrupted" in out
+    assert hooks(f)[-2:] == ["on_end", "reset"]
+    assert (f / "saved.txt").exists()
+    assert "never" not in (f / "chat.jsonl").read_text()
+
+
+
+@pytest.mark.parametrize("value", ["'no'", "1", "None", "[]"])
+def test_condition_must_return_bool(tmp_path, value):
+    body = AGENT + HOOKS + f"@mira.condition\ndef maybe(): return {value}\n"
+    code, screen, f = run(tmp_path, body, START + "!if maybe\nP: inside\n!endif\n")
+    assert code == 1
+    assert "condition maybe (line 3) returned" in screen and "must return True or False" in screen
+    assert hooks(f)[-2:] == ["on_end", "reset"]
+
+
+@pytest.mark.parametrize("value", ["True", "False"])
+def test_condition_bool_is_fine(tmp_path, value):
+    body = AGENT + f"@mira.condition\ndef maybe(): return {value}\n"
+    code, screen, _ = run(tmp_path, body, START + "!if maybe\nP: inside\n!endif\n")
+    assert code == 0, screen
+
+
+@pytest.mark.parametrize("value", ["42", "{'reply': 'x'}", "mira.Reply(123)"])
+def test_call_agent_must_return_str_none_or_reply(tmp_path, value):
+    body = f"@mira.call_agent\ndef talk(u, t, n): return {value}\n" + HOOKS
+    code, screen, f = run(tmp_path, body, START + "P: hi\nP: never\n")
+    assert code == 1
+    assert "@call_agent returned" in screen
+    assert "never" not in (f / "chat.jsonl").read_text()
+    assert hooks(f)[-2:] == ["on_end", "reset"]
+
+
+@pytest.mark.parametrize("value", ["'hi'", "None", "mira.Reply('hi')", "mira.Reply(None)"])
+def test_call_agent_good_returns(tmp_path, value):
+    body = f"@mira.call_agent\ndef talk(u, t, n): return {value}\n"
+    code, screen, _ = run(tmp_path, body, START + "P: hi\n")
+    assert code == 0, screen
+
+
+@pytest.mark.parametrize("value", ["52", "None", "{'qty': 52}", "3.5"])
+def test_template_must_return_str(tmp_path, value):
+    body = AGENT + HOOKS + f"@mira.template\ndef stock(): return {value}\n"
+    code, screen, f = run(tmp_path, body, START + "P: there are {stock}\nP: never\n")
+    assert code == 1
+    assert "template {stock} returned" in screen and "must return str or mira.Secret" in screen
+    assert "there are" not in (f / "chat.jsonl").read_text()
+    assert hooks(f)[-2:] == ["on_end", "reset"]
+
+
+@pytest.mark.parametrize("value", ["'52'", "mira.Secret('k')"])
+def test_template_str_or_secret_is_fine(tmp_path, value):
+    body = AGENT + f"@mira.template\ndef stock(): return {value}\n"
+    code, screen, _ = run(tmp_path, body, START + "P: there are {stock}\n")
+    assert code == 0, screen

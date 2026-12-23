@@ -1,0 +1,27 @@
+# !if / !else / !endif, not, nesting, and actions changing what conditions see.
+!start_time 2027-01-04 09:00
+!user Priya
+
+@set color | red
+!if flag color | red
+    Priya: red branch
+    !if not flag size | big
+        Priya: nested, size is not big
+    !else
+        Priya: WRONG nested else
+    !endif
+!else
+    Priya: WRONG else
+!endif
+
+@set color | blue
+!if flag color | red
+    Priya: WRONG, color is blue now
+!else
+    Priya: blue else
+!endif
+
+!if not flag color | blue
+    Priya: WRONG, not blue
+!endif
+Priya: after all blocks

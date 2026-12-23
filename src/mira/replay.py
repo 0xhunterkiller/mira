@@ -1,0 +1,94 @@
+"""Play back a run from its chat.jsonl: messages, replies, actions, time jumps and !if results.
+
+python -m mira.replay                    the latest run in ./runs
+python -m mira.replay dog-river          a run by name (in ./runs), or a path to its folder
+  --runs DIR     where to look for runs by name (default ./runs)
+  --delay 0.5    seconds between lines (default 0: all at once)
+  --step         press Enter for each line
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+COLOR = sys.stdout.isatty()
+DIM, BOLD, CYAN, YELLOW, GREEN, RED, MAGENTA = "2", "1", "36", "33", "32", "31", "35"
+
+
+def paint(text, code):
+    return f"\033[{code}m{text}\033[0m" if COLOR else text
+
+
+def find_run(name, runs):
+    if name:
+        path = Path(name)
+        if (path / "chat.jsonl").exists():
+            return path
+        if (runs / name / "chat.jsonl").exists():
+            return runs / name
+        sys.exit(f"No run called '{name}' in {runs}")
+    found = sorted((p for p in runs.glob("*/chat.jsonl")), key=lambda p: p.stat().st_mtime)
+    if not found:
+        sys.exit(f"No runs in {runs}")
+    return found[-1].parent
+
+
+def line(event):
+    """How one chat.jsonl event is shown, or None to skip it."""
+    t = event.get("time", "")[:16].replace("T", " ")
+    stamp = paint(f"[{t}]", DIM)
+    if "error" in event:
+        return f"{stamp} {paint('✗ ' + event['error'], RED)}"
+    if "step" in event:
+        step = event["step"]
+        if step in ("start", "end"):
+            return paint(f"── {step} ──", DIM)
+        if step.startswith("@"):
+            return f"{stamp} {paint('⚙ ' + step, YELLOW)}"
+        if step.startswith("!if"):
+            taken = event.get("result")
+            return f"{stamp} {paint(step + (' → yes' if taken else ' → no'), MAGENTA)}"
+        if step.startswith("!time"):
+            return f"{stamp} {paint('⏱ ' + step, DIM)}"
+        return f"{stamp} {paint(step, DIM)}"
+    if "from" in event:
+        who, to, text = event["from"], event["to"], event.get("text")
+        if who == "agent":
+            if text is None:
+                return f"        {paint(f'(no reply to {to})', DIM)}"
+            arrow = paint(f"agent → {to}:", GREEN)
+            return "        " + arrow + " " + text.replace("\n", "\n        ")
+        return f"{stamp} {paint(who + ':', BOLD)} {text}"
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Play back a mira run.")
+    parser.add_argument("run", nargs="?", help="run name or folder (default: the latest)")
+    parser.add_argument("--runs", default="runs", help="where runs are (default: ./runs)")
+    parser.add_argument("--delay", type=float, default=0)
+    parser.add_argument("--step", action="store_true")
+    args = parser.parse_args()
+
+    folder = find_run(args.run, Path(args.runs))
+    print(paint(f"▶ {folder.name}", BOLD))
+    for raw in (folder / "chat.jsonl").read_text(encoding="utf-8").splitlines():
+        try:
+            text = line(json.loads(raw))
+        except json.JSONDecodeError:  # a line still being written, if the run isn't over
+            continue
+        if text is None:
+            continue
+        print(text, flush=True)
+        if args.step:
+            input(paint("  [Enter]", DIM))
+        elif args.delay:
+            time.sleep(args.delay)
+    print(paint(f"\nThe interface's log: {folder / 'interface.log'}", DIM))
+
+
+if __name__ == "__main__":
+    import signal
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # quit quietly when less or head stops reading
+    main()

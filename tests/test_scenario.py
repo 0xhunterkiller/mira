@@ -1,0 +1,128 @@
+"""Reading scenario files: the tree it builds, and the errors it catches before anything runs."""
+import pytest
+
+from mira.registry import Registry
+from mira.scenario import Action, If, Message, ScenarioError, Time, You, read
+
+START = "!start_time 2027-01-04 09:00 Asia/Kolkata\n!user Priya\n!user Ravi\n"
+
+
+@pytest.fixture
+def registry():
+    r = Registry()
+    r.actions["deliver"] = lambda sku, qty: None
+    r.actions["ping"] = lambda: None
+    r.conditions["low"] = lambda sku: True
+    r.templates["stock"] = lambda sku: 1
+    r.templates["today"] = lambda: "x"
+    r.templates["price"] = lambda sku, qty: 1
+    return r
+
+
+@pytest.fixture
+def parse(tmp_path, registry):
+    def go(text):
+        path = tmp_path / "s.txt"
+        path.write_text(text)
+        return read(path, registry)
+    return go
+
+
+def test_tree(parse):
+    s = parse(START + """
+Priya: hi
+@deliver A | 2
+!time +1d 10:00
+!if low A
+    Ravi: low
+    !if not low B
+        Ravi: nested
+    !endif
+!else
+    Ravi: fine
+!endif
+!you Ravi
+""")
+    assert s.users == ["Priya", "Ravi"]
+    assert str(s.start) == "2027-01-04 09:00:00+05:30"
+    first, action, time, block, you = s.steps
+    assert first == Message(5, "Priya", "hi")
+    assert action == Action(6, "deliver", ["A", "2"])
+    assert isinstance(time, Time) and str(time.when) == "2027-01-05 10:00:00+05:30"
+    assert isinstance(block, If) and block.name == "low" and block.args == ["A"] and not block.negate
+    assert block.then[0] == Message(9, "Ravi", "low")
+    inner = block.then[1]
+    assert isinstance(inner, If) and inner.negate and inner.then == [Message(11, "Ravi", "nested")]
+    assert block.otherwise == [Message(14, "Ravi", "fine")]
+    assert you == You(16, "Ravi")
+
+
+def test_comments_blank_lines_and_indentation(parse):
+    s = parse(START + "\n   # a comment\n\n      Priya:   spaced   \n")
+    assert s.steps == [Message(7, "Priya", "spaced")]
+
+
+def test_message_text_can_contain_colons(parse):
+    s = parse(START + "Priya: at 10:30: call me\n")
+    assert s.steps[0].text == "at 10:30: call me"
+
+
+def test_absolute_time_and_default_timezone(parse):
+    s = parse("!start_time 2027-01-04 09:00\n!time 2027-02-01 08:15\n")
+    assert s.start.tzinfo is not None
+    assert s.steps[0].when.strftime("%Y-%m-%d %H:%M") == "2027-02-01 08:15"
+
+
+def test_templates_that_are_fine(parse):
+    parse(START + "Priya: {stock:A} {today} {!now} {!now:%A} {!user} {{ }} {{json}}\n")
+    parse(START + "Priya: {price:A | 2} {stock:a \\| b}\n")
+
+
+def test_escaped_pipe_in_arguments(parse):
+    s = parse(START + "@deliver call me \\| urgent | 2\n")
+    assert s.steps[0].args == ["call me | urgent", "2"]
+
+
+@pytest.mark.parametrize("text, error", [
+    ("Priya: hi\n", "line 1: 'Priya' isn't a user"),
+    ("!user Priya\nPriya: hi\n", "line 2: a message before !start_time"),
+    ("!user Priya\n@ping\n!start_time 2027-01-04 09:00\n", "line 2: an action before !start_time"),
+    ("", "no !start_time"),
+    ("!start_time tomorrow\n", "line 1: !start_time 2027-01-04 09:00"),
+    ("!start_time 2027-01-04 09:00 Mars/Base\n", "line 1: unknown timezone 'Mars/Base'"),
+    (START + "!start_time 2027-01-05 09:00\n", "line 4: only one !start_time"),
+    (START + "!user Priya\n", "line 4: Priya is already a user"),
+    (START + "!user A:B\n", "line 4: !user <name>"),
+    (START + "Sam: hi\n", "line 4: 'Sam' isn't a user"),
+    (START + "hello there\n", "line 4: not a step or a message"),
+    (START + "Priya:\n", "line 4: the message is empty"),
+    (START + "!you Sam\n", "line 4: 'Sam' isn't a user"),
+    (START + "!time soon\n", "line 4: 'soon' should look like"),
+    (START + "!loop 3\n", "line 4: unknown built-in !loop"),
+    (START + "@nope\n", "line 4: no @mira.action called 'nope'"),
+    (START + "@deliver A\n", "line 4: 'deliver' is given 1 argument(s), but it is <lambda>(sku, qty)"),
+    (START + "@ping extra\n", "line 4: 'ping' is given 1 argument(s)"),
+    (START + "@ bad\n", "line 4: @<action>"),
+    (START + "!if raining\n!endif\n", "line 4: no @mira.condition called 'raining'"),
+    (START + "!if low\n!endif\n", "line 4: 'low' is given 0 argument(s)"),
+    (START + "!if low A\nPriya: x\n", "line 4: this !if has no !endif"),
+    (START + "!endif\n", "line 4: !endif without an !if"),
+    (START + "!else\n", "line 4: !else without an open !if"),
+    (START + "!if low A\n!else\n!else\n!endif\n", "line 6: a second !else for the !if on line 4"),
+    (START + "Priya: {nope}\n", "line 4: no @mira.template called 'nope'"),
+    (START + "Priya: {stock}\n", "line 4: {stock} gives 0 argument(s)"),
+    (START + "Priya: {today:x}\n", "line 4: {today:x} gives 1 argument(s)"),
+    (START + "Priya: {price:A}\n", "line 4: {price:A} gives 1 argument(s)"),
+    (START + "Priya: {stock:A | 2}\n", "line 4: {stock:A | 2} gives 2 argument(s)"),
+    (START + "@deliver a \\| b\n", "line 4: 'deliver' is given 1 argument(s)"),
+    (START + "Priya: {!today}\n", "line 4: unknown built-in template {!today}"),
+    (START + "Priya: {!user:x}\n", "line 4: {!user} takes no argument"),
+    (START + "Priya: a { b\n", "line 4: a lone '{'"),
+    (START + "Priya: a } b\n", "line 4: a lone '}'"),
+    (START + "@deliver {nope} | 1\n", "line 4: no @mira.template called 'nope'"),
+    (START + "!if low {nope}\n!endif\n", "line 4: no @mira.template called 'nope'"),
+])
+def test_errors(parse, text, error):
+    with pytest.raises(ScenarioError) as e:
+        parse(text)
+    assert error in str(e.value)

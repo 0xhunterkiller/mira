@@ -1,0 +1,157 @@
+"""Whole runs: the fake interface in its own process, through mira.run()."""
+import csv
+
+
+def test_basic_messages(run_scenario):
+    r = run_scenario("basic.txt")
+    assert r.code == 0, r.screen
+    assert r.messages() == [
+        ("Priya", "agent", "hello"),
+        ("agent", "Priya", "echo: hello @ 09:00"),
+        ("Priya", "agent", "please stay silent"),
+        ("agent", "Priya", None),
+        ("Priya", "agent", "tell Arjun the stock is low"),
+        ("agent", "Arjun", "the stock is low"),
+        ("agent", "Priya", "told Arjun"),
+    ]
+    assert r.chat[0]["time"] == "2027-01-04T09:00:00+05:30"
+
+
+def test_run_folder_contents(run_scenario):
+    r = run_scenario("basic.txt")
+    names = {p.name for p in r.folder.iterdir()}
+    assert names == {"scenario.txt", "interface.py", "chat.jsonl", "interface.log", "saved.txt"}
+    assert r.folder.name.count("-") >= 1  # a coolname like dog-river
+    rows = list(csv.reader(open(r.folder.parent / "runs.csv")))
+    assert rows[0] == ["started", "name", "scenario"]
+    assert rows[1][1:] == [r.folder.name, "basic.txt"]
+
+
+def test_hooks_run_in_order(run_scenario):
+    r = run_scenario("basic.txt")
+    hooks = [l.split()[1] for l in r.log.splitlines() if l.startswith("hook ")]
+    assert hooks == ["reset", "on_start", "on_time", "on_end", "reset"]
+    assert "users=Priya,Arjun" in r.log
+
+
+def test_prints_go_to_log_and_screen(run_scenario):
+    r = run_scenario("basic.txt")
+    assert "agent got from Priya: hello" in r.log
+    assert "agent got from Priya: hello" in r.screen
+
+
+def test_branches(run_scenario):
+    r = run_scenario("branches.txt")
+    assert r.code == 0, r.screen
+    said = [text for who, _, text in r.messages() if who == "Priya"]
+    assert said == ["red branch", "nested, size is not big", "blue else", "after all blocks"]
+    ifs = [(e["step"], e["result"]) for e in r.chat if "result" in e]
+    assert ifs == [("!if flag color | red", True), ("!if not flag size | big", True),
+                   ("!if flag color | red", False), ("!if not flag color | blue", False)]
+
+
+def test_templates_and_secrets(run_scenario):
+    r = run_scenario("templates.txt")
+    assert r.code == 0, r.screen
+    said = [text for who, to, text in r.messages() if to == "agent"]
+    assert said == ["flag is nothing", "the key is [secret]", "tell Priya [secret] again",
+                    "it is Monday 09:00 and I am Priya", 'json {"a": 1}',
+                    "x+y and p | q+r", "note is call me | urgent"]
+    assert ("agent", "Priya", "[secret] again") in r.messages()
+    for f in r.folder.iterdir():
+        assert "s3cr3t-acme-value" not in f.read_text(), f.name
+    assert "s3cr3t-acme-value" not in r.screen
+
+
+def test_agent_receives_real_secret(run_scenario, tmp_path):
+    # Hidden in everything mira saves, but the agent itself got the real value.
+    r = run_scenario("templates.txt")
+    assert "agent got from Arjun: the key is [secret]" in r.log
+    received = (tmp_path / "received.txt").read_text().splitlines()
+    assert "the key is s3cr3t-acme-value" in received
+
+
+def test_time(run_scenario):
+    r = run_scenario("time.txt")
+    replies = [(e["time"], e["text"]) for e in r.chat if e.get("from") == "agent"]
+    assert [t[:16] for t, _ in replies] == ["2027-01-04T09:00", "2027-01-05T10:30", "2027-01-10T16:45"]
+    assert [text for _, text in replies] == ["echo: day 0 @ 09:00", "echo: day 1 @ 10:30",
+                                             "echo: a date @ 16:45"]
+    assert "hook on_time 2027-01-05 10:30" in r.log
+    assert "hook on_time 2027-01-10 16:45" in r.log
+
+
+def test_agent_failure_stops_run_but_saves(run_scenario):
+    r = run_scenario("failure.txt")
+    assert r.code == 1
+    assert "Stopped: @call_agent failed" in r.screen
+    said = [text for who, to, text in r.messages() if to == "agent"]
+    assert said == ["first", "please fail now"]  # "never sent" wasn't
+    assert any("error" in e for e in r.chat)
+    assert r.steps()[-1] == "end"
+    assert "RuntimeError: the agent fell over" in r.log  # the traceback
+    hooks = [l.split()[1] for l in r.log.splitlines() if l.startswith("hook ")]
+    assert hooks[-2:] == ["on_end", "reset"]
+    assert (r.folder / "saved.txt").read_text().startswith("flags=[('reached', 'yes')]")
+
+
+def test_failing_action(run_scenario):
+    r = run_scenario("!start_time 2027-01-04 09:00\n!user Priya\n@boom\nPriya: never\n")
+    assert r.code == 1
+    assert "@boom (line 3) failed" in r.screen
+    assert r.messages() == []
+
+
+def test_you(run_scenario):
+    r = run_scenario("you.txt", stdin="hi from me\nsecond\n\n")
+    assert r.code == 0, r.screen
+    said = [(who, text) for who, to, text in r.messages() if to == "agent"]
+    assert said == [("Priya", "before"), ("Sam", "hi from me"), ("Sam", "second"), ("Priya", "after")]
+
+
+def test_you_ends_at_end_of_input(run_scenario):
+    r = run_scenario("you.txt", stdin="only line")
+    assert r.code == 0, r.screen
+    assert [t for _, to, t in r.messages() if to == "agent"] == ["before", "only line", "after"]
+
+
+def test_check_does_not_run(run_scenario):
+    r = run_scenario("basic.txt", "--check")
+    assert r.code == 0
+    assert "OK" in r.screen
+    assert r.folder is None
+
+
+def test_bad_scenario_fails_before_running(run_scenario):
+    r = run_scenario("!start_time 2027-01-04 09:00\n!user Priya\nPriya: hi\n@nope\n")
+    assert r.code == 1
+    assert "line 4: no @mira.action called 'nope'" in r.screen
+    assert r.folder is None  # nothing ran, so no run folder
+
+
+def test_replay_shows_everything(run_scenario, tmp_path):
+    import subprocess, sys
+    r = run_scenario("branches.txt")
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    out = p.stdout
+    assert f"▶ {r.folder.name}" in out
+    assert "⚙ @set color | red" in out
+    assert "!if flag color | red → yes" in out
+    assert "!if not flag color | blue → no" in out
+    assert "Priya: red branch" in out
+    assert "agent → Priya: echo: red branch @ 09:00" in out
+    assert "WRONG" not in out
+
+
+def test_replay_latest_and_missing(run_scenario):
+    import subprocess, sys
+    r = run_scenario("basic.txt")
+    p = subprocess.run([sys.executable, "-m", "mira.replay", "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert r.folder.name in p.stdout and "(no reply to Priya)" in p.stdout
+    assert "agent → Arjun: the stock is low" in p.stdout
+    p = subprocess.run([sys.executable, "-m", "mira.replay", "nope", "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert p.returncode == 1 and "No run called 'nope'" in p.stderr

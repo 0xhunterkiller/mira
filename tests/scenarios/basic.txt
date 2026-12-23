@@ -1,0 +1,8 @@
+# Messages, replies, a silent agent, and the agent messaging someone else.
+!start_time 2027-01-04 09:00 Asia/Kolkata
+!user Priya
+!user Arjun
+
+Priya: hello
+Priya: please stay silent
+Priya: tell Arjun the stock is low

@@ -1,0 +1,35 @@
+# docker compose up --build -d     then: POST http://localhost:8700/message
+# stock is only on the internal network: clerk can reach it, the internet and your machine can't.
+name: mira-clerk-example
+
+services:
+  stock:
+    build: stock
+    volumes:
+      - stock-data:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 5s
+      retries: 10
+
+  clerk:
+    build: clerk
+    env_file: .env
+    ports:
+      - "127.0.0.1:8700:8700"
+    volumes:
+      - clerk-data:/data
+    networks: [internal, outside]
+    depends_on:
+      stock:
+        condition: service_healthy
+
+networks:
+  internal:
+    internal: true
+  outside: {}
+
+volumes:
+  stock-data: {}
+  clerk-data: {}

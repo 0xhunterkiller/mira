@@ -1,0 +1,260 @@
+"""Reading scenario files. The whole file is checked before anything runs.
+
+  # comment
+  !start_time 2027-01-04 09:00 [Asia/Kolkata]   required, before any message, action or !time.
+                                                The timezone defaults to this machine's
+  !user Priya                                   declare a user; only users can send messages
+  !time +1d 09:30                               set the clock: +Nd HH:MM counts days from the start
+                                                date, or give a date: 2027-01-06 14:00
+  !you Priya                                    you type messages as Priya; an empty line continues
+  !if [not] <condition> [args | ...]            a block, run if the interface's condition says so.
+  !else                                         Blocks end at !endif and can be nested; indentation
+  !endif                                        is up to you
+  @<action> [args | ...]                        call the interface's action, with these arguments.
+                                                Write \\| for a | inside an argument
+  Priya: <text>                                 a message from a declared user
+
+Templates, in messages and arguments, are filled in when the line runs:
+  {name} {name:a | b}       the interface's template, with arguments split like actions'
+  {!now} {!now:%A %H:%M}    the scenario time (optionally with a strftime format)
+  {!user}                   who is speaking
+  {{ }}                     literal braces
+"""
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .registry import accepts, describe
+
+TEMPLATE = re.compile(r"\{\{|\}\}|\{(!?[A-Za-z_]\w*)(?::([^{}]*))?\}|[{}]")
+NAME = re.compile(r"[A-Za-z_]\w*")
+
+
+class ScenarioError(Exception):
+    pass
+
+
+@dataclass
+class Message:
+    line: int
+    user: str
+    text: str
+
+
+@dataclass
+class Action:
+    line: int
+    name: str
+    args: list
+
+
+@dataclass
+class Time:
+    line: int
+    when: datetime
+
+
+@dataclass
+class You:
+    line: int
+    user: str
+
+
+@dataclass
+class If:
+    line: int
+    negate: bool
+    name: str
+    args: list
+    then: list = field(default_factory=list)
+    otherwise: list = field(default_factory=list)
+
+
+@dataclass
+class Scenario:
+    path: str
+    start: datetime
+    users: list
+    steps: list  # Message, Action, Time, You and If, with If holding its own steps
+
+
+def local_timezone():
+    return datetime.now().astimezone().tzinfo
+
+
+def split_args(rest):
+    """'a | b | c' -> ['a', 'b', 'c']. Write \\| for a | inside an argument."""
+    rest = rest.strip()
+    if not rest:
+        return []
+    return [a.strip().replace("\\|", "|") for a in re.split(r"(?<!\\)\|", rest)]
+
+
+def template_args(arg):
+    """{name} -> [], {name:a} -> ['a'], {name:a | b} -> ['a', 'b']."""
+    return [] if arg is None else (split_args(arg) or [""])
+
+
+def check_templates(text, registry, n):
+    """Raise ScenarioError for a template the interface doesn't have, or a stray brace."""
+    for m in TEMPLATE.finditer(text):
+        token = m.group(0)
+        if token in ("{{", "}}"):
+            continue
+        if m.group(1) is None:
+            raise ScenarioError(f"line {n}: a lone '{token}'. Write {{{{ or }}}} for a literal brace")
+        name, arg = m.group(1), m.group(2)
+        if name.startswith("!"):
+            if name == "!user" and arg is not None:
+                raise ScenarioError(f"line {n}: {{!user}} takes no argument")
+            if name not in ("!now", "!user"):
+                raise ScenarioError(f"line {n}: unknown built-in template {{{name}}}. "
+                                    "There are {!now} and {!user}")
+            continue
+        fn = registry.templates.get(name)
+        if fn is None:
+            raise ScenarioError(f"line {n}: no @mira.template called '{name}'")
+        count = len(template_args(arg))
+        if not accepts(fn, count):
+            raise ScenarioError(f"line {n}: {{{m.group(0)[1:-1]}}} gives {count} argument(s), "
+                                f"but the template is {describe(fn)}")
+
+
+def check_call(table, kind, name, args, n):
+    fn = table.get(name)
+    if fn is None:
+        raise ScenarioError(f"line {n}: no @mira.{kind} called '{name}'")
+    if not accepts(fn, len(args)):
+        raise ScenarioError(f"line {n}: '{name}' is given {len(args)} argument(s), "
+                            f"but it is {describe(fn)}")
+
+
+def parse_when(text, start, n):
+    m = re.fullmatch(r"\+(\d+)d (\d\d):(\d\d)", text)
+    if m:
+        day = start.date() + timedelta(days=int(m[1]))
+        return datetime(day.year, day.month, day.day, int(m[2]), int(m[3]), tzinfo=start.tzinfo)
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=start.tzinfo)
+    except ValueError:
+        raise ScenarioError(f"line {n}: '{text}' should look like +1d 09:30 or 2027-01-06 14:00")
+
+
+def parse_start(rest, n):
+    parts = rest.split()
+    if len(parts) not in (2, 3):
+        raise ScenarioError(f"line {n}: !start_time 2027-01-04 09:00 [timezone, like Asia/Kolkata]")
+    zone: tzinfo = local_timezone()
+    if len(parts) == 3:
+        try:
+            zone = ZoneInfo(parts[2])
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ScenarioError(f"line {n}: unknown timezone '{parts[2]}'")
+    try:
+        return datetime.strptime(f"{parts[0]} {parts[1]}", "%Y-%m-%d %H:%M").replace(tzinfo=zone)
+    except ValueError:
+        raise ScenarioError(f"line {n}: !start_time 2027-01-04 09:00 [timezone, like Asia/Kolkata]")
+
+
+def read(path, registry):
+    """Returns a Scenario, or raises ScenarioError naming the line."""
+    start, users = None, []
+    top = []
+    stack = []  # open !if blocks: (If, which list we're adding to)
+
+    def add(step):
+        (stack[-1][1] if stack else top).append(step)
+
+    def need_start(n, what):
+        if start is None:
+            raise ScenarioError(f"line {n}: {what} before !start_time")
+
+    def need_user(name, n):
+        if name not in users:
+            raise ScenarioError(f"line {n}: '{name}' isn't a user. Add !user {name} before this")
+
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    for n, raw in enumerate(lines, 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("!"):
+            word, _, rest = line[1:].partition(" ")
+            rest = rest.strip()
+            if word == "start_time":
+                if start is not None:
+                    raise ScenarioError(f"line {n}: only one !start_time")
+                if top or stack:
+                    raise ScenarioError(f"line {n}: !start_time must come before any other step")
+                start = parse_start(rest, n)
+            elif word == "user":
+                if not rest or any(c in rest for c in ":|{}"):
+                    raise ScenarioError(f"line {n}: !user <name>, without : | {{ or }}")
+                if rest in users:
+                    raise ScenarioError(f"line {n}: {rest} is already a user")
+                users.append(rest)
+            elif word == "time":
+                need_start(n, "!time")
+                add(Time(n, parse_when(rest, start, n)))
+            elif word == "you":
+                need_start(n, "!you")
+                need_user(rest, n)
+                add(You(n, rest))
+            elif word == "if":
+                need_start(n, "!if")
+                negate = rest.startswith("not ")
+                if negate:
+                    rest = rest[4:].strip()
+                name, _, args = rest.partition(" ")
+                if not NAME.fullmatch(name):
+                    raise ScenarioError(f"line {n}: !if [not] <condition> [args | ...]")
+                args = split_args(args)
+                check_call(registry.conditions, "condition", name, args, n)
+                for a in args:
+                    check_templates(a, registry, n)
+                block = If(n, negate, name, args)
+                add(block)
+                stack.append((block, block.then))
+            elif word == "else":
+                if not stack:
+                    raise ScenarioError(f"line {n}: !else without an open !if")
+                if stack[-1][1] is stack[-1][0].otherwise:
+                    raise ScenarioError(f"line {n}: a second !else for the !if on line {stack[-1][0].line}")
+                stack[-1] = (stack[-1][0], stack[-1][0].otherwise)
+            elif word == "endif":
+                if not stack:
+                    raise ScenarioError(f"line {n}: !endif without an !if")
+                stack.pop()
+            else:
+                raise ScenarioError(f"line {n}: unknown built-in !{word}")
+        elif line.startswith("@"):
+            need_start(n, "an action")
+            name, _, args = line[1:].partition(" ")
+            if not NAME.fullmatch(name):
+                raise ScenarioError(f"line {n}: @<action> [args | ...]")
+            args = split_args(args)
+            check_call(registry.actions, "action", name, args, n)
+            for a in args:
+                check_templates(a, registry, n)
+            add(Action(n, name, args))
+        else:
+            name, colon, text = line.partition(":")
+            if colon and name.strip() not in users:
+                raise ScenarioError(f"line {n}: '{name.strip()}' isn't a user. Add !user {name.strip()} "
+                                    f"before this, or start the line with # if it's a note")
+            if not colon:
+                raise ScenarioError(f"line {n}: not a step or a message. A message starts with a "
+                                    f"declared user, like 'Priya: ...'")
+            need_start(n, "a message")
+            text = text.strip()
+            if not text:
+                raise ScenarioError(f"line {n}: the message is empty")
+            check_templates(text, registry, n)
+            add(Message(n, name.strip(), text))
+    if stack:
+        raise ScenarioError(f"line {stack[-1][0].line}: this !if has no !endif")
+    if start is None:
+        raise ScenarioError("no !start_time. Every scenario needs one, like !start_time 2027-01-04 09:00")
+    return Scenario(str(path), start, users, top)

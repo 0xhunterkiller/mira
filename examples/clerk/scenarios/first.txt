@@ -1,0 +1,25 @@
+# A short first scenario for the clerk: a question, some damaged stock, an order the next day.
+
+!start_time 2027-01-04 09:00 Asia/Kolkata
+!user Priya
+!user Ravi
+
+Priya: Morning! How many 6205 bearings do we have?
+
+!time +0d 10:30
+@damage BRG-6205 | 5
+Ravi: I just wrote off 5 damaged 6205 bearings. What does the system show now?
+
+!if low_stock BRG-6205
+    Priya: So bearings are low. Which other items are at or below their reorder level?
+!else
+    Priya: Good, so bearings are fine for now.
+!endif
+
+!time +1d 09:15
+@delivery BRG-6205 | 40
+Ravi: 40 bearings came in this morning, there should be {stock:BRG-6205} now. Kaveri Motors wants 30 of them, please place the order.
+
+!if not low_stock NUT-M10
+    Priya: Are M10 nuts fine for the week?
+!endif

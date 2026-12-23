@@ -1,0 +1,133 @@
+# mira
+
+Run an agent through a scenario: a plain text story of people messaging it, things happening
+around it, and time passing. mira reads the scenario, drives your agent through it, and saves
+what was said.
+
+mira doesn't know what your agent is. You write a small **interface** file that tells mira how
+to talk to it and how to change the world around it. The agent can be anything you can call from
+Python: an HTTP service, a CLI, a local model loop.
+
+## Quick start
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e .              # from this folder
+.venv/bin/python my_interface.py my_scenario.txt
+```
+
+`--check` reads the scenario and reports mistakes without running anything.
+`--runs DIR` chooses where runs are saved (default: `runs/` next to the interface).
+
+A full example, an agent that runs a parts warehouse, is in [examples/clerk](examples/clerk).
+
+## A scenario
+
+```
+!start_time 2027-01-04 09:00 Asia/Kolkata
+!user Priya
+!user Ravi
+
+Priya: How many 6205 bearings do we have?
+
+!time +0d 10:30
+@damage BRG-6205 | 5
+
+!if low_stock BRG-6205
+    Ravi: Bearings are low. Should I reorder?
+!else
+    Ravi: Bearings look fine.
+!endif
+
+!time +1d 09:15
+Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
+!you Priya
+```
+
+| Line | Meaning |
+|---|---|
+| `# ...` | a comment |
+| `!start_time <date> <time> [timezone]` | required, before other steps. The timezone defaults to this machine's |
+| `!user <name>` | declare someone. Only declared users can send messages |
+| `<user>: <text>` | a message to the agent |
+| `!time +Nd HH:MM` or `!time <date> <time>` | move the clock. `+Nd` counts days from the start date |
+| `@<action> a \| b` | call one of the interface's actions |
+| `!if [not] <condition> a \| b` ... `!else` ... `!endif` | run lines only if the interface's condition holds. Blocks can be nested; indentation is up to you |
+| `!you <user>` | pause and type messages yourself, as that user. An empty line continues |
+
+`@` is always yours; `!` is always mira's. There are no loops.
+
+In messages and arguments, templates are filled in just before the line runs:
+`{name}` and `{name:a | b}` call the interface's templates, `{!now}` (or `{!now:%A %H:%M}`) is the
+scenario time, `{!user}` is who's speaking, and `{{ }}` are literal braces. Arguments are text;
+write `\|` for a `|` inside one.
+
+The whole file is checked before anything runs: unknown names, wrong argument counts, undeclared
+users and unclosed blocks fail with the line number.
+
+## An interface
+
+```python
+import mira
+
+@mira.call_agent                       # required: send one message, return the reply
+def talk(user, text, now):
+    return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(text, sent=[(to, text)])
+
+@mira.action
+def damage(sku, qty): ...              # @damage BRG-6205 | 5
+
+@mira.condition
+def low_stock(sku) -> bool: ...        # !if low_stock BRG-6205
+
+@mira.template
+def stock(sku) -> str: ...             # {stock:BRG-6205}
+
+@mira.reset                            # optional hooks
+def wipe(): ...                        # make the agent's state empty (at the start and the end)
+@mira.on_start
+def start(run): ...                    # bring the agent up
+@mira.on_end
+def save(run): ...                     # save state into run.folder (runs even if the run fails)
+@mira.on_time
+def tick(now): ...                     # the clock moved: tell the agent, if it can be told
+
+mira.run()
+```
+
+- Conditions must return `True` or `False`, templates `str` (or `mira.Secret`), and `call_agent`
+  `str`, `None` or `mira.Reply`. Anything else stops the run.
+- `mira.Secret("...")` from a template is sent to the agent but replaced by `[secret]` in
+  everything mira saves and shows.
+- `mira.now()` is the scenario time, and `mira.log(...)` writes to the run's `interface.log`.
+  So does `print` inside interface functions.
+- If any interface function fails, the run stops, but `on_end` and `reset` still run.
+
+## What a run saves
+
+Each run gets a name like `dog-river`:
+
+```
+runs/
+  runs.csv          started, name, scenario
+  dog-river/
+    scenario.txt    the scenario that ran
+    interface.py    the interface that ran
+    chat.jsonl      every message, reply and step, in order, with the scenario time
+    interface.log   what the interface logged or printed
+    ...             anything on_end saved
+```
+
+To play a run back: messages, replies, actions (`⚙`), time jumps and `!if` results:
+
+```bash
+python -m mira.replay                  # the latest run in ./runs
+python -m mira.replay dog-river        # by name; --step waits for Enter, --delay 0.5 paces it
+```
+
+## Tests
+
+```bash
+.venv/bin/pip install -e '.[test]'
+.venv/bin/pytest
+```

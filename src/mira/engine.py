@@ -1,0 +1,257 @@
+"""Running a scenario: the clock, templates, steps and the interface's hooks.
+
+An interface file ends with mira.run(), and is run as:  python3 interface.py <scenario> [--check] [--runs DIR]
+"""
+import argparse
+import sys
+import traceback
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
+from pathlib import Path
+
+from .output import Output
+from .registry import REGISTRY, Reply, Secret
+from .scenario import TEMPLATE, Action, If, Message, ScenarioError, Time, You, read, template_args
+
+CONSOLE = sys.stdout
+CURRENT = None  # the Run in progress, for mira.now() and mira.log()
+
+
+class Clock:
+    """The scenario's time: set by !start_time and !time, and running on in real time from there."""
+
+    def __init__(self, start):
+        self.zone = start.tzinfo
+        self.set(start)
+
+    def set(self, when):
+        self.offset = when - datetime.now(self.zone)
+
+    def now(self):
+        return datetime.now(self.zone) + self.offset
+
+
+class Run:
+    """Given to @on_start and @on_end."""
+
+    def __init__(self, scenario, output, clock):
+        self.scenario = scenario.path
+        self.users = list(scenario.users)
+        self.name = output.name
+        self.folder = output.folder
+        self._clock = clock
+
+    def now(self):
+        return self._clock.now()
+
+
+class Tee:
+    """print() inside the interface goes to the screen and to interface.log."""
+
+    def __init__(self, output):
+        self.output = output
+
+    def write(self, text):
+        CONSOLE.write(self.output.scrub(text))
+        self.output.log(text)
+        return len(text)
+
+    def flush(self):
+        CONSOLE.flush()
+
+
+class Stop(Exception):
+    """The interface failed; the run ends (after @on_end and @reset)."""
+
+
+def say(text):
+    CONSOLE.write(text + "\n")
+    CONSOLE.flush()
+
+
+class Engine:
+    def __init__(self, scenario, output):
+        self.scenario = scenario
+        self.out = output
+        self.clock = Clock(scenario.start)
+        self.run = Run(scenario, output, self.clock)
+        self.tee = Tee(output)
+
+    # --- calling the interface ---
+
+    def call(self, what, fn, *args):
+        """Call an interface function with its prints going to interface.log. Failures stop the run."""
+        try:
+            with redirect_stdout(self.tee), redirect_stderr(self.tee):
+                return fn(*args)
+        except Exception as e:
+            self.out.log(f"\n{what} failed:\n{traceback.format_exc()}\n")
+            self.out.event(self.clock.now(), error=f"{what} failed: {e!r}")
+            raise Stop(f"{what} failed: {e!r}") from e
+
+    def wrong_type(self, what, value, expected):
+        """An interface function returned the wrong type: stop the run."""
+        text = f"{what} returned {type(value).__name__} {value!r:.80}, but must return {expected}"
+        self.out.log(f"\n{text}\n")
+        self.out.event(self.clock.now(), error=text)
+        raise Stop(text)
+
+    def hook(self, name, *args):
+        fn = REGISTRY.hooks.get(name)
+        if fn:
+            return self.call(f"@{name}", fn, *args)
+
+    def fill(self, text, user=None):
+        """Fill in templates. Secret values are remembered so nothing saved contains them."""
+        def one(m):
+            token = m.group(0)
+            if token in ("{{", "}}"):
+                return token[0]
+            name, arg = m.group(1), m.group(2)
+            if name == "!now":
+                return self.clock.now().strftime(arg) if arg else f"{self.clock.now():%Y-%m-%d %H:%M}"
+            if name == "!user":
+                return user or ""
+            fn = REGISTRY.templates[name]
+            value = self.call(f"template {{{name}}}", fn, *template_args(arg))
+            if not isinstance(value, str):  # str or mira.Secret
+                self.wrong_type(f"template {{{name}}}", value, "str or mira.Secret")
+            if isinstance(value, Secret):
+                self.out.secrets.add(str(value))
+            return str(value)
+        return TEMPLATE.sub(one, text)
+
+    # --- steps ---
+
+    def show(self, text):
+        say(f"[{self.clock.now():%Y-%m-%d %H:%M}] {self.out.scrub(text)}")
+
+    def step(self, text, **fields):
+        self.out.event(self.clock.now(), step=text, **fields)
+
+    def message(self, user, text):
+        now = self.clock.now()
+        self.out.event(now, **{"from": user, "to": "agent", "text": text})
+        self.show(f"{user}: {text}")
+        result = self.hook("call_agent", user, text, now)
+        if not (result is None or isinstance(result, (str, Reply))):
+            self.wrong_type("@call_agent", result, "str, None or mira.Reply")
+        if isinstance(result, Reply) and not (result.text is None or isinstance(result.text, str)):
+            self.wrong_type("@call_agent", result.text, "a Reply whose text is str or None")
+        reply = result.text if isinstance(result, Reply) else result
+        sent = result.sent if isinstance(result, Reply) else []
+        for to, sent_text in sent:
+            self.out.event(self.clock.now(), **{"from": "agent", "to": to, "text": sent_text})
+            say(f"    → {to}: {self.out.scrub(sent_text)}")
+        self.out.event(self.clock.now(), **{"from": "agent", "to": user,
+                                            "text": None if reply is None else str(reply)})
+        say(f"    agent: {self.out.scrub(str(reply))}" if reply is not None else "    (no reply)")
+
+    def steps(self, steps):
+        for s in steps:
+            if isinstance(s, Message):
+                self.message(s.user, self.fill(s.text, s.user))
+            elif isinstance(s, Action):
+                args = [self.fill(a) for a in s.args]
+                line = f"@{s.name} {' | '.join(args)}".rstrip()
+                self.step(line)
+                self.show(line)
+                self.call(f"@{s.name} (line {s.line})", REGISTRY.actions[s.name], *args)
+            elif isinstance(s, Time):
+                self.clock.set(s.when)
+                self.step(f"!time {s.when:%Y-%m-%d %H:%M}")
+                self.hook("on_time", self.clock.now())
+            elif isinstance(s, You):
+                self.step(f"!you {s.user}")
+                say(f"Your turn, as {s.user}. An empty line continues the scenario.")
+                while True:
+                    try:
+                        typed = input(f"{s.user}> ").strip()
+                    except EOFError:
+                        typed = ""
+                    if not typed:
+                        break
+                    self.message(s.user, typed)
+            elif isinstance(s, If):
+                args = [self.fill(a) for a in s.args]
+                fn = REGISTRY.conditions[s.name]
+                what = f"condition {s.name} (line {s.line})"
+                holds = self.call(what, fn, *args)
+                if not isinstance(holds, bool):
+                    self.wrong_type(what, holds, "True or False")
+                taken = holds != s.negate
+                line = f"!if {'not ' if s.negate else ''}{s.name} {' | '.join(args)}".rstrip()
+                self.step(line, result=taken)
+                self.show(f"{line} → {'yes' if taken else 'no'}")
+                self.steps(s.then if taken else s.otherwise)
+
+    def go(self):
+        """Run the whole scenario. @on_end and the final @reset always happen."""
+        global CURRENT
+        CURRENT = self
+        self.step("start")
+        try:
+            self.hook("reset")
+            self.hook("on_start", self.run)
+            self.hook("on_time", self.clock.now())
+            self.steps(self.scenario.steps)
+        finally:
+            try:
+                self.step("end")
+                self.hook("on_end", self.run)
+            finally:
+                try:
+                    self.hook("reset")
+                finally:
+                    CURRENT = None
+                    self.out.close()
+
+
+def now():
+    """The scenario time, from inside the interface (or real time outside a run)."""
+    return CURRENT.clock.now() if CURRENT else datetime.now().astimezone()
+
+
+def log(*parts):
+    """Write a line to the run's interface.log."""
+    text = " ".join(str(p) for p in parts) + "\n"
+    if CURRENT:
+        CURRENT.out.log(text)
+    else:
+        sys.stderr.write(text)
+
+
+def run():
+    """Run the scenario named on the command line, with this interface. Call it at the end of
+    the interface file."""
+    parser = argparse.ArgumentParser(description="Run a scenario with this interface.")
+    parser.add_argument("scenario", help="the scenario file")
+    parser.add_argument("--check", action="store_true", help="only check the scenario, don't run it")
+    parser.add_argument("--runs", help="where to save runs (default: runs/ next to the interface)")
+    args = parser.parse_args()
+    main = sys.modules["__main__"]
+    interface = Path(main.__file__).resolve() if getattr(main, "__file__", None) else None
+
+    if "call_agent" not in REGISTRY.hooks:
+        sys.exit("The interface has no @mira.call_agent function.")
+    try:
+        scenario = read(args.scenario, REGISTRY)
+    except (ScenarioError, OSError) as e:
+        sys.exit(f"{args.scenario}: {e}")
+    if args.check:
+        say(f"{args.scenario}: OK. Starts {scenario.start:%Y-%m-%d %H:%M %Z}, "
+            f"users: {', '.join(scenario.users) or 'none'}.")
+        return
+
+    runs = Path(args.runs) if args.runs else (interface.parent if interface else Path.cwd()) / "runs"
+    output = Output(runs, args.scenario, interface)
+    say(f"run {output.name}: {Path(args.scenario).name}  ({output.folder})")
+    try:
+        Engine(scenario, output).go()
+    except Stop as e:
+        say(f"\nStopped: {e}\nDetails in {output.folder / 'interface.log'}")
+        sys.exit(1)
+    except KeyboardInterrupt:
+        say(f"\nInterrupted. Saved what there was in {output.folder}")
+        sys.exit(130)
+    say(f"\nDone: {output.folder}")

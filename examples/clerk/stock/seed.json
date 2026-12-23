@@ -1,0 +1,14 @@
+[
+ {"sku": "BLT-M8-40", "name": "Hex bolt M8 x 40 mm, zinc", "location": "A1-03", "qty": 1200, "unit_price": 4, "reorder_level": 300},
+ {"sku": "BLT-M10-60", "name": "Hex bolt M10 x 60 mm, zinc", "location": "A1-04", "qty": 450, "unit_price": 7, "reorder_level": 200},
+ {"sku": "NUT-M8", "name": "Hex nut M8, zinc", "location": "A2-01", "qty": 2600, "unit_price": 1, "reorder_level": 500},
+ {"sku": "NUT-M10", "name": "Hex nut M10, zinc", "location": "A2-02", "qty": 180, "unit_price": 2, "reorder_level": 400},
+ {"sku": "WSH-M8", "name": "Flat washer M8", "location": "A2-05", "qty": 3000, "unit_price": 1, "reorder_level": 600},
+ {"sku": "BRG-6204", "name": "Ball bearing 6204-2RS", "location": "B3-10", "qty": 64, "unit_price": 145, "reorder_level": 40},
+ {"sku": "BRG-6205", "name": "Ball bearing 6205-2RS", "location": "B3-11", "qty": 22, "unit_price": 165, "reorder_level": 30},
+ {"sku": "BLT-V-A42", "name": "V-belt A42", "location": "C1-02", "qty": 35, "unit_price": 210, "reorder_level": 15},
+ {"sku": "GRS-LITH-500", "name": "Lithium grease, 500 g tin", "location": "D4-01", "qty": 48, "unit_price": 320, "reorder_level": 20},
+ {"sku": "HOS-12-10M", "name": "Rubber hose 12 mm, 10 m roll", "location": "C2-07", "qty": 9, "unit_price": 980, "reorder_level": 10},
+ {"sku": "CLP-HOSE-12", "name": "Hose clamp for 12 mm hose", "location": "A3-09", "qty": 400, "unit_price": 12, "reorder_level": 100},
+ {"sku": "GLV-NIT-L", "name": "Nitrile gloves, large, box of 100", "location": "E1-01", "qty": 27, "unit_price": 450, "reorder_level": 10}
+]

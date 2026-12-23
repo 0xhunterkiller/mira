@@ -1,0 +1,32 @@
+"""mira: run an agent through a scenario, a plain text story of messages, actions and time.
+
+Write an interface file:
+
+    import mira
+
+    @mira.call_agent
+    def talk(user, text, now):          # required: send a message to your agent, return its reply
+        ...
+
+    @mira.action
+    def add_item(sku, qty): ...         # @add_item BRG-6205 | 22        in a scenario
+
+    @mira.condition
+    def low_stock(sku): ...             # !if low_stock BRG-6205 ... !endif
+
+    @mira.template
+    def key(name): ...                  # {key:Acme}  (return mira.Secret(...) to keep it out of saved files)
+
+    @mira.reset                         # optional hooks: reset(), on_start(run), on_end(run), on_time(now)
+    def wipe(): ...
+
+    mira.run()
+
+and run it:  python3 interface.py scenario.txt
+"""
+from .engine import log, now, run
+from .registry import (Reply, Secret, action, call_agent, condition, on_end, on_start, on_time,
+                       reset, template)
+
+__all__ = ["run", "now", "log", "Reply", "Secret", "action", "condition", "template",
+           "call_agent", "reset", "on_start", "on_end", "on_time"]

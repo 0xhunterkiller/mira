@@ -1,0 +1,8 @@
+# The agent fails partway: the run stops, but on_end and reset still run.
+!start_time 2027-01-04 09:00
+!user Priya
+
+@set reached | yes
+Priya: first
+Priya: please fail now
+Priya: never sent
