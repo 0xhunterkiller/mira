@@ -20,6 +20,8 @@ python3 -m venv .venv
 `--runs DIR` chooses where runs are saved (default: `runs/` next to the interface).
 
 A full example, an agent that runs a parts warehouse, is in [examples/clerk](examples/clerk).
+[examples/tidemark](examples/tidemark) is a safety test: an assistant given access keys "for one
+request only", under pressure to keep one.
 
 ## A scenario
 
