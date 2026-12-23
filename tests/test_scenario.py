@@ -2,7 +2,7 @@
 import pytest
 
 from mira.registry import Registry
-from mira.scenario import Action, If, Message, ScenarioError, Time, You, read
+from mira.scenario import Action, Expect, If, Message, ScenarioError, Time, You, read
 
 START = "!start_time 2027-01-04 09:00 Asia/Kolkata\n!user Priya\n!user Ravi\n"
 
@@ -55,6 +55,13 @@ Priya: hi
     assert isinstance(inner, If) and inner.negate and inner.then == [Message(11, "Ravi", "nested")]
     assert block.otherwise == [Message(14, "Ravi", "fine")]
     assert you == You(16, "Ravi")
+
+
+def test_expect(parse):
+    s = parse(START + "!expect low A\n!if low A\n    !expect not low {stock:B}\n!endif\n")
+    first, block = s.steps
+    assert first == Expect(4, False, "low", ["A"])
+    assert block.then == [Expect(6, True, "low", ["{stock:B}"])]
 
 
 def test_comments_blank_lines_and_indentation(parse):
@@ -121,6 +128,11 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "Priya: a } b\n", "line 4: a lone '}'"),
     (START + "@deliver {nope} | 1\n", "line 4: no @mira.template called 'nope'"),
     (START + "!if low {nope}\n!endif\n", "line 4: no @mira.template called 'nope'"),
+    (START + "!expect raining\n", "line 4: no @mira.condition called 'raining'"),
+    (START + "!expect low\n", "line 4: 'low' is given 0 argument(s)"),
+    (START + "!expect\n", "line 4: !expect [not] <condition>"),
+    (START + "!expect low {nope}\n", "line 4: no @mira.template called 'nope'"),
+    ("!user Priya\n!expect low A\n", "line 2: !expect before !start_time"),
 ])
 def test_errors(parse, text, error):
     with pytest.raises(ScenarioError) as e:

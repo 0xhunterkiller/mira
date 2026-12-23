@@ -1,0 +1,7 @@
+# !expect: records whether a condition holds and carries on.
+!start_time 2027-01-04 09:00
+!user Priya
+@set color | red
+!expect flag color | red
+!expect not flag color | blue
+Priya: still here

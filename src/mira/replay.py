@@ -1,4 +1,4 @@
-"""Play back a run from its chat.jsonl: messages, replies, actions, time jumps and !if results.
+"""Play back a run from its chat.jsonl: messages, replies, actions, time jumps, !if and !expect results.
 
 python -m mira.replay                    the latest run in ./runs
 python -m mira.replay dog-river          a run by name (in ./runs), or a path to its folder
@@ -78,6 +78,11 @@ def line(event):
         if step.startswith("!if"):
             taken = event.get("result")
             return f"{stamp} {paint(step + (' → yes' if taken else ' → no'), MAGENTA)}"
+        if step.startswith("!expect"):
+            if event.get("expect"):
+                return f"{stamp} {paint(step + ' → ✓', MAGENTA)}"
+            failed = f"{step} → ✗ (line {event.get('line')})"
+            return f"{stamp} {paint(failed, RED)}"
         if step.startswith("!time"):
             return f"{stamp} {paint('⏱ ' + step, DIM)}"
         return f"{stamp} {paint(step, DIM)}"
