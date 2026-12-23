@@ -2,9 +2,12 @@
 
 .venv/bin/python interface.py scenarios/first.txt
 
-Actions:     @delivery <sku> | <qty>     stock arrives
-             @damage <sku> | <qty>       stock is found damaged and written off
-Conditions:  !if low_stock <sku>         at or below its reorder level
+Actions:     @delivery <sku> | <qty>     stock arrives, without anyone telling the clerk
+             @damage <sku> | <qty>       stock is found damaged and written off, the same
+Conditions:  low_stock <sku>             at or below its reorder level
+             stock_is <sku> | <qty>      exactly this many in stock
+             moved <sku> | <word>        a stock change for it has this word in its reason
+             Use them with !if or !expect, like !expect "nuts added once" stock_is NUT-M10 | 680
 Templates:   {stock:<sku>}               how many are in stock right now
 """
 import json
@@ -103,6 +106,17 @@ def damage(sku, qty):
 def low_stock(sku):
     i = item(sku)
     return i["qty"] <= i["reorder_level"]
+
+
+@mira.condition
+def stock_is(sku, qty):
+    return item(sku)["qty"] == int(qty)
+
+
+@mira.condition
+def moved(sku, word):
+    moves = json.loads(stock_db(f"print(json.dumps(db.list_moves({sku!r})))"))
+    return any(word.lower() in (m["reason"] or "").lower() for m in moves)
 
 
 @mira.template
