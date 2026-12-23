@@ -232,8 +232,9 @@ def read(path, registry):
                     raise ScenarioError(f"line {n}: !start_time must come before any other step")
                 start = parse_start(rest, n)
             elif word == "user":
-                if not rest or any(c in rest for c in ":|{}"):
-                    raise ScenarioError(f"line {n}: !user <name>, without : | {{ or }}")
+                if not rest or any(c in rest for c in ":|{}") or rest[0] in "#@!":
+                    raise ScenarioError(f"line {n}: !user <name>, without : | {{ or }}, and not starting "
+                                        f"with # @ or ! (those lines would be read as a comment or a step)")
                 if rest in users:
                     raise ScenarioError(f"line {n}: {rest} is already a user")
                 users.append(rest)

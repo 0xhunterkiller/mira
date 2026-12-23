@@ -45,6 +45,12 @@ def test_hook_twice_is_an_error(monkeypatch):
         def two(): ...
 
 
+@pytest.mark.parametrize("sent", [[("Ravi", None)], [("Ravi",)], ["Ravi: hi"], [(1, "hi")]])
+def test_reply_sent_must_be_pairs_of_strings(sent):
+    with pytest.raises(TypeError, match="Reply's sent must be \\(to, text\\) pairs of strings"):
+        Reply("hi", sent=sent)
+
+
 @pytest.mark.parametrize("field", ["sent", "thinking", "tool_calls"])
 def test_reply_refuses_a_single_string(field):
     with pytest.raises(TypeError, match=f"Reply's {field} must be a list"):

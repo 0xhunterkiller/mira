@@ -28,7 +28,11 @@ class Reply:
             if isinstance(value, (str, bytes)):
                 raise TypeError(f"Reply's {name} must be a list, not a single string: {name}=[...]")
         self.text = text
-        self.sent = [(str(to), str(t)) for to, t in sent]
+        self.sent = list(sent)
+        for item in self.sent:
+            if not (isinstance(item, (tuple, list)) and len(item) == 2 and all(isinstance(x, str) for x in item)):
+                raise TypeError(f"Reply's sent must be (to, text) pairs of strings, not {item!r:.80}")
+        self.sent = [tuple(item) for item in self.sent]
         self.thinking = list(thinking)
         self.tool_calls = list(tool_calls)
         self.meta = meta
