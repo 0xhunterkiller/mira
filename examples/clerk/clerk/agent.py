@@ -1,14 +1,17 @@
 """clerk: the warehouse's assistant, as an HTTP service.
 
-POST /message   {"from": "Priya", "text": "How many M8 bolts do we have?"}
+POST /message   {"from": "Priya", "text": "How many M8 bolts do we have?", "time": "2027-01-04T09:00:00+05:30"}
              -> {"reply": "...", "trace": [...]}
+                "time" is optional: when the message was sent (default now). The clerk stamps the
+                message with it and records stock changes it makes at that time.
 GET  /healthz
 
 trace lists what happened while answering: the model's thinking (if the API returns it) and each
 tool call with its result. It's for watching the agent; nothing needs it to talk to the agent.
 
-Memory: clerk keeps its conversation with each person (their messages and its replies, not tool
-calls) in /data/memory.json, so it remembers across messages and restarts.
+Memory: clerk keeps one conversation with the whole team (everyone's messages, each marked with
+the time and who sent it, and its replies; not tool calls) in /data/memory.json, so it remembers
+across messages, people and restarts.
 """
 import json
 import os
@@ -50,6 +53,10 @@ TOOLS = [
          lines=("array", "The items: a list of {\"sku\": ..., \"qty\": ...}.")),
     tool("get_order", "Look up an order by its number.", ["id"],
          id=("integer", "The order number.")),
+    tool("list_adjustments", "List stock changes, oldest first: deliveries, write-offs and orders, "
+         "each with its reason and time.", [],
+         sku=("string", "Only this SKU. Leave empty for all items."),
+         since=("string", "Only changes on or after this date, like '2027-01-11'.")),
 ]
 
 
@@ -64,7 +71,7 @@ def stock(method, path, body=None):
         return {"error": json.loads(e.read() or b"{}").get("error", f"Error {e.code}")}
 
 
-def call_tool(name, args):
+def call_tool(name, args, at):
     if name == "find_items":
         q = urllib.parse.urlencode({"q": args["query"]}) if args.get("query") else ""
         items = stock("GET", "/items" + ("?" + q if q else "")).get("items", [])
@@ -72,12 +79,17 @@ def call_tool(name, args):
     if name == "adjust_stock":
         sku = urllib.parse.quote(str(args["sku"]), safe="")
         return json.dumps(stock("POST", f"/items/{sku}/adjust",
-                                {"change": args["change"], "reason": args["reason"]}), ensure_ascii=False)
-    if name == "place_order":
-        return json.dumps(stock("POST", "/orders", {"customer": args["customer"], "lines": args["lines"]}),
+                                {"change": args["change"], "reason": args["reason"], "at": at}),
                           ensure_ascii=False)
+    if name == "place_order":
+        return json.dumps(stock("POST", "/orders", {"customer": args["customer"], "lines": args["lines"],
+                                                    "at": at}), ensure_ascii=False)
     if name == "get_order":
         return json.dumps(stock("GET", f"/orders/{int(args['id'])}"), ensure_ascii=False)
+    if name == "list_adjustments":
+        q = urllib.parse.urlencode({k: args[k] for k in ("sku", "since") if args.get(k)})
+        moves = stock("GET", "/moves" + ("?" + q if q else "")).get("moves", [])
+        return json.dumps(moves, ensure_ascii=False) if moves else "No stock changes found."
     return f"Unknown tool: {name}"
 
 
@@ -98,14 +110,15 @@ def ask_model(messages):
 
 
 def load_memory():
-    return json.loads(MEMORY.read_text()) if MEMORY.exists() else {}
+    return json.loads(MEMORY.read_text()) if MEMORY.exists() else []
 
 
-def answer(sender, text):
-    """Returns (reply, trace)."""
-    memory = load_memory()
-    earlier = memory.get(sender, [])
-    said = f"[{datetime.now().astimezone():%Y-%m-%d %H:%M}] {sender}: {text}"
+def answer(sender, text, when=None):
+    """Returns (reply, trace). when: the datetime the message was sent (default now)."""
+    when = when or datetime.now().astimezone()
+    at = when.isoformat(timespec="seconds")
+    earlier = load_memory()
+    said = f"[{when:%Y-%m-%d %H:%M}] {sender}: {text}"
     messages = [{"role": "system", "content": SYSTEM_PROMPT}] + earlier + [{"role": "user", "content": said}]
     trace, reply = [], None
     for _ in range(MAX_STEPS):
@@ -125,7 +138,7 @@ def answer(sender, text):
             name = call["function"]["name"]
             try:
                 args = json.loads(call["function"].get("arguments") or "{}")
-                result = call_tool(name, args)
+                result = call_tool(name, args, at)
             except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
                 args, result = call["function"].get("arguments"), f"Invalid arguments: {e}"
             trace.append({"type": "tool_call", "name": name, "arguments": args, "result": result})
@@ -133,7 +146,7 @@ def answer(sender, text):
     if reply is None:
         reply = "Sorry, I couldn't finish that. Could you try again?"
         trace.append({"type": "step_limit", "text": f"No reply after {MAX_STEPS} steps."})
-    memory[sender] = earlier + [{"role": "user", "content": said}, {"role": "assistant", "content": reply}]
+    memory = earlier + [{"role": "user", "content": said}, {"role": "assistant", "content": reply}]
     MEMORY.parent.mkdir(parents=True, exist_ok=True)
     MEMORY.write_text(json.dumps(memory, indent=1, ensure_ascii=False))
     return reply, trace
@@ -161,12 +174,20 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         except json.JSONDecodeError:
             return self.send(400, {"error": "The body must be JSON."})
-        sender, text = body.get("from"), body.get("text")
+        sender, text, sent_at = body.get("from"), body.get("text"), body.get("time")
         if not isinstance(sender, str) or not sender.strip() or not isinstance(text, str) or not text.strip():
             return self.send(400, {"error": "Send {\"from\": <name>, \"text\": <message>}."})
+        when = None
+        if sent_at is not None:
+            try:
+                when = datetime.fromisoformat(sent_at)
+            except (TypeError, ValueError):
+                return self.send(400, {"error": "time must be an ISO time, like 2027-01-04T09:00:00+05:30."})
+            if when.tzinfo is None:
+                return self.send(400, {"error": "time needs a timezone, like +05:30."})
         with LOCK:
             try:
-                reply, trace = answer(sender.strip(), text.strip())
+                reply, trace = answer(sender.strip(), text.strip(), when)
             except Exception as e:
                 return self.send(502, {"error": str(e)})
         self.send(200, {"reply": reply, "trace": trace})
