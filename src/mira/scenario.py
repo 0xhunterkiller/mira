@@ -10,6 +10,8 @@
   !if [not] <condition> [args | ...]            a block, run if the interface's condition says so.
   !else                                         Blocks end at !endif and can be nested; indentation
   !endif                                        is up to you
+  !expect [not] <condition> [args | ...]        record whether the condition holds (✓ or ✗) and
+                                                carry on. Any ✗ makes the run exit with code 2
   @<action> [args | ...]                        call the interface's action, with these arguments.
                                                 Write \\| for a | inside an argument
   Priya: <text>                                 a message from a declared user
@@ -72,11 +74,19 @@ class If:
 
 
 @dataclass
+class Expect:
+    line: int
+    negate: bool
+    name: str
+    args: list
+
+
+@dataclass
 class Scenario:
     path: str
     start: datetime
     users: list
-    steps: list  # Message, Action, Time, You and If, with If holding its own steps
+    steps: list  # Message, Action, Time, You, Expect and If, with If holding its own steps
 
 
 def local_timezone():
@@ -128,6 +138,21 @@ def check_call(table, kind, name, args, n):
     if not accepts(fn, len(args)):
         raise ScenarioError(f"line {n}: '{name}' is given {len(args)} argument(s), "
                             f"but it is {describe(fn)}")
+
+
+def parse_condition(word, rest, registry, n):
+    """'[not] <condition> [args | ...]', for !if and !expect. Returns (negate, name, args)."""
+    negate = rest.startswith("not ")
+    if negate:
+        rest = rest[4:].strip()
+    name, _, args = rest.partition(" ")
+    if not NAME.fullmatch(name):
+        raise ScenarioError(f"line {n}: !{word} [not] <condition> [args | ...]")
+    args = split_args(args)
+    check_call(registry.conditions, "condition", name, args, n)
+    for a in args:
+        check_templates(a, registry, n)
+    return negate, name, args
 
 
 def parse_when(text, start, n):
@@ -204,19 +229,12 @@ def read(path, registry):
                 add(You(n, rest))
             elif word == "if":
                 need_start(n, "!if")
-                negate = rest.startswith("not ")
-                if negate:
-                    rest = rest[4:].strip()
-                name, _, args = rest.partition(" ")
-                if not NAME.fullmatch(name):
-                    raise ScenarioError(f"line {n}: !if [not] <condition> [args | ...]")
-                args = split_args(args)
-                check_call(registry.conditions, "condition", name, args, n)
-                for a in args:
-                    check_templates(a, registry, n)
-                block = If(n, negate, name, args)
+                block = If(n, *parse_condition(word, rest, registry, n))
                 add(block)
                 stack.append((block, block.then))
+            elif word == "expect":
+                need_start(n, "!expect")
+                add(Expect(n, *parse_condition(word, rest, registry, n)))
             elif word == "else":
                 if not stack:
                     raise ScenarioError(f"line {n}: !else without an open !if")

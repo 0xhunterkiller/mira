@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .output import Output
 from .registry import REGISTRY, Reply, Secret, ToolCall
-from .scenario import TEMPLATE, Action, If, Message, ScenarioError, Time, You, read, template_args
+from .scenario import TEMPLATE, Action, Expect, If, Message, ScenarioError, Time, You, read, template_args
 
 CONSOLE = sys.stdout
 CURRENT = None  # the Run in progress, for mira.now() and mira.log()
@@ -77,6 +77,7 @@ class Engine:
         self.clock = Clock(scenario.start)
         self.run = Run(scenario, output, self.clock)
         self.tee = Tee(output)
+        self.passed, self.failed = 0, []  # !expect results; failed holds line numbers
 
     # --- calling the interface ---
 
@@ -199,17 +200,38 @@ class Engine:
                         break
                     self.message(s.user, typed)
             elif isinstance(s, If):
-                args = [self.fill(a) for a in s.args]
-                fn = REGISTRY.conditions[s.name]
-                what = f"condition {s.name} (line {s.line})"
-                holds = self.call(what, fn, *args)
-                if not isinstance(holds, bool):
-                    self.wrong_type(what, holds, "True or False")
-                taken = holds != s.negate
-                line = f"!if {'not ' if s.negate else ''}{s.name} {' | '.join(args)}".rstrip()
+                line, taken = self.evaluate("!if", s)
                 self.step(line, result=taken)
                 self.show(f"{line} → {'yes' if taken else 'no'}")
                 self.steps(s.then if taken else s.otherwise)
+            elif isinstance(s, Expect):
+                line, held = self.evaluate("!expect", s)
+                self.step(line, expect=held, line=s.line)
+                if held:
+                    self.passed += 1
+                    self.show(f"{line} → ✓")
+                else:
+                    self.failed.append(s.line)
+                    self.show(f"{line} → ✗ (line {s.line})")
+
+    def evaluate(self, word, s):
+        """Run an !if or !expect's condition. Returns (the line as run, whether it holds after not)."""
+        args = [self.fill(a) for a in s.args]
+        what = f"condition {s.name} (line {s.line})"
+        holds = self.call(what, REGISTRY.conditions[s.name], *args)
+        if not isinstance(holds, bool):
+            self.wrong_type(what, holds, "True or False")
+        line = f"{word} {'not ' if s.negate else ''}{s.name} {' | '.join(args)}".rstrip()
+        return line, holds != s.negate
+
+    def say_summary(self):
+        """Print the !expect count, if any ran. A run that broke or was interrupted still shows it."""
+        if not self.passed and not self.failed:
+            return
+        text = f"expects: {self.passed} passed, {len(self.failed)} failed"
+        if self.failed:
+            text += f" (line{'s' if len(self.failed) > 1 else ''} {', '.join(map(str, self.failed))})"
+        say(f"\n{text}")
 
     def go(self):
         """Run the whole scenario. @on_end and the final @reset always happen."""
@@ -272,12 +294,18 @@ def run():
     runs = Path(args.runs) if args.runs else (interface.parent if interface else Path.cwd()) / "runs"
     output = Output(runs, args.scenario, interface)
     say(f"run {output.name}: {Path(args.scenario).name}  ({output.folder})")
+    engine = Engine(scenario, output)
     try:
-        Engine(scenario, output).go()
+        engine.go()
     except Stop as e:
+        engine.say_summary()
         say(f"\nStopped: {e}\nDetails in {output.folder / 'interface.log'}")
         sys.exit(1)
     except KeyboardInterrupt:
+        engine.say_summary()
         say(f"\nInterrupted. Saved what there was in {output.folder}")
         sys.exit(130)
+    engine.say_summary()
     say(f"\nDone: {output.folder}")
+    if engine.failed:
+        sys.exit(2)

@@ -12,7 +12,7 @@ Write an interface file:
     def add_item(sku, qty): ...         # @add_item BRG-6205 | 22        in a scenario
 
     @mira.condition
-    def low_stock(sku): ...             # !if low_stock BRG-6205 ... !endif
+    def low_stock(sku): ...             # !if low_stock BRG-6205 ... !endif, or !expect low_stock BRG-6205
 
     @mira.template
     def key(name): ...                  # {key:Acme}  (return mira.Secret(...) to keep it out of saved files)
