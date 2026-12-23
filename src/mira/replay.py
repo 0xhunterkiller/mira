@@ -128,5 +128,6 @@ def main():
 
 if __name__ == "__main__":
     import signal
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # quit quietly when less or head stops reading
+    if hasattr(signal, "SIGPIPE"):  # not on Windows
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # quit quietly when less or head stops reading
     main()

@@ -2,10 +2,20 @@
 import inspect
 
 HOOKS = ("call_agent", "reset", "on_start", "on_end", "on_time")
+SECRETS = set()  # every Secret's value, so it's hidden wherever it turns up, even inside other text
 
 
 class Secret(str):
-    """A template value the agent is sent but that runs never save: saved files show [secret]."""
+    """A value the agent is sent but that runs never save or show: saved files show [secret].
+    The value is hidden from the moment the Secret is made, wherever it appears, so f"Bearer {key}"
+    is hidden too. A changed copy (key.upper(), key[:4]) is a new string and isn't."""
+
+    def __new__(cls, value):
+        self = super().__new__(cls, value)
+        for v in (str(self), str(self).strip()):
+            if v.strip():  # an empty secret would hide everything
+                SECRETS.add(v)
+        return self
 
 
 class ToolCall:
@@ -28,6 +38,9 @@ class Reply:
     All of it is saved with the reply in chat.jsonl and shown by replay."""
 
     def __init__(self, text=None, sent=(), thinking=(), tool_calls=(), meta=None):
+        for name, value in (("sent", sent), ("thinking", thinking), ("tool_calls", tool_calls)):
+            if isinstance(value, (str, bytes)):
+                raise TypeError(f"Reply's {name} must be a list, not a single string: {name}=[...]")
         self.text = text
         self.sent = [(str(to), str(t)) for to, t in sent]
         self.thinking = list(thinking)

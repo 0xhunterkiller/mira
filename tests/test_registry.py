@@ -46,8 +46,26 @@ def test_hook_twice_is_an_error(monkeypatch):
 
 
 def test_secret_is_a_string():
-    s = Secret("abc")
-    assert s == "abc" and isinstance(s, str) and isinstance(s, Secret)
+    s = Secret("unit-secret-1")
+    assert s == "unit-secret-1" and isinstance(s, str) and isinstance(s, Secret)
+
+
+def test_secret_is_remembered_when_made():
+    Secret("  unit-secret-2 ")
+    assert {"  unit-secret-2 ", "unit-secret-2"} <= registry.SECRETS
+
+
+def test_empty_secret_is_not_remembered():
+    before = set(registry.SECRETS)
+    Secret("")
+    Secret("   ")
+    assert registry.SECRETS == before
+
+
+@pytest.mark.parametrize("field", ["sent", "thinking", "tool_calls"])
+def test_reply_refuses_a_single_string(field):
+    with pytest.raises(TypeError, match=f"Reply's {field} must be a list"):
+        Reply("hi", **{field: "one string"})
 
 
 def test_reply():

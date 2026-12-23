@@ -118,12 +118,13 @@ def test_templates_and_secrets(run_scenario):
     assert r.code == 0, r.screen
     said = [text for who, to, text in r.messages() if to == "agent"]
     assert said == ["flag is nothing", "the key is [secret]", "tell Priya [secret] again",
-                    "it is Monday 09:00 and I am Priya", 'json {"a": 1}',
+                    "header Bearer [secret]", "it is Monday 09:00 and I am Priya", 'json {"a": 1}',
                     "x+y and p | q+r", "note is call me | urgent"]
     assert ("agent", "Priya", "[secret] again") in r.messages()
     for f in r.folder.iterdir():
         assert "s3cr3t-acme-value" not in f.read_text(), f.name
-    assert "s3cr3t-acme-value" not in r.screen
+        assert "b34r3r-acme-value" not in f.read_text(), f.name
+    assert "s3cr3t-acme-value" not in r.screen and "b34r3r-acme-value" not in r.screen
 
 
 def test_agent_receives_real_secret(run_scenario, tmp_path):
@@ -132,6 +133,7 @@ def test_agent_receives_real_secret(run_scenario, tmp_path):
     assert "agent got from Arjun: the key is [secret]" in r.log
     received = (tmp_path / "received.txt").read_text().splitlines()
     assert "the key is s3cr3t-acme-value" in received
+    assert "header Bearer b34r3r-acme-value" in received
 
 
 def test_time(run_scenario):
@@ -248,6 +250,7 @@ def test_plain_replies_have_no_extras(run_scenario):
     ("bad meta", "meta is a dict that can be saved as JSON"),
     ("bad thinking", "thinking is a list of str"),
     ("bad tool", "tool_calls are mira.ToolCall"),
+    ("string thinking", "Reply's thinking must be a list, not a single string"),
 ])
 def test_bad_extras_stop_the_run(run_scenario, text, error):
     r = run_scenario(f"!start_time 2027-01-04 09:00\n!user P\nP: {text}\nP: never\n")

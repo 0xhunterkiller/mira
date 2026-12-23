@@ -1,6 +1,8 @@
 """Reading scenario files. The whole file is checked before anything runs.
 
-  # comment
+  # comment                                     a line of its own; on a ! or @ line, ' # ...' at
+                                                the end is a comment too (write \\# for a #).
+                                                In a message, # is just text
   !start_time 2027-01-04 09:00 [Asia/Kolkata]   required, before any message, action or !time.
                                                 The timezone defaults to this machine's
   !user Priya                                   declare a user; only users can send messages
@@ -92,6 +94,11 @@ class Scenario:
     steps: list  # Message, Action, Time, You, Expect and If, with If holding its own steps
 
 
+def strip_comment(line):
+    """A ! or @ line without its trailing ' # comment'. Write \\# for a # that isn't one."""
+    return re.split(r"\s+#", line, maxsplit=1)[0].replace("\\#", "#")
+
+
 def local_timezone():
     return datetime.now().astimezone().tzinfo
 
@@ -116,7 +123,8 @@ def check_templates(text, registry, n):
         if token in ("{{", "}}"):
             continue
         if m.group(1) is None:
-            raise ScenarioError(f"line {n}: a lone '{token}'. Write {{{{ or }}}} for a literal brace")
+            raise ScenarioError(f"line {n}: a lone '{token}'. Write {{{{ or }}}} for a literal brace, "
+                                f"or \\| for a | inside a template's arguments")
         name, arg = m.group(1), m.group(2)
         if name.startswith("!"):
             if name == "!user" and arg is not None:
@@ -152,9 +160,9 @@ def parse_condition(word, rest, registry, n):
     if not NAME.fullmatch(name):
         raise ScenarioError(f"line {n}: !{word} [not] <condition> [args | ...]")
     args = split_args(args)
-    check_call(registry.conditions, "condition", name, args, n)
-    for a in args:
+    for a in args:  # before the count, so a | inside a template gets the right hint
         check_templates(a, registry, n)
+    check_call(registry.conditions, "condition", name, args, n)
     return negate, name, args
 
 
@@ -202,12 +210,14 @@ def read(path, registry):
         if name not in users:
             raise ScenarioError(f"line {n}: '{name}' isn't a user. Add !user {name} before this")
 
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # -sig: ignore the mark some editors put first
         lines = f.read().splitlines()
     for n, raw in enumerate(lines, 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
+        if line.startswith(("!", "@")):
+            line = strip_comment(line)
         if line.startswith("!"):
             word, _, rest = line[1:].partition(" ")
             rest = rest.strip()
@@ -244,6 +254,9 @@ def read(path, registry):
                     if not quote or not label:
                         raise ScenarioError(f'line {n}: !expect "<label>" ... needs a label and a closing "')
                 add(Expect(n, *parse_condition(word, rest, registry, n), label))
+            elif word in ("else", "endif") and rest:
+                raise ScenarioError(f"line {n}: !{word} takes nothing after it"
+                                    + (". For 'else if', put an !if inside the !else" if word == "else" else ""))
             elif word == "else":
                 if not stack:
                     raise ScenarioError(f"line {n}: !else without an open !if")
@@ -262,9 +275,9 @@ def read(path, registry):
             if not NAME.fullmatch(name):
                 raise ScenarioError(f"line {n}: @<action> [args | ...]")
             args = split_args(args)
-            check_call(registry.actions, "action", name, args, n)
-            for a in args:
+            for a in args:  # before the count, so a | inside a template gets the right hint
                 check_templates(a, registry, n)
+            check_call(registry.actions, "action", name, args, n)
             add(Action(n, name, args))
         else:
             name, colon, text = line.partition(":")

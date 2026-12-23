@@ -64,6 +64,20 @@ def test_expect(parse):
     assert block.then == [Expect(6, True, "low", ["{stock:B}"])]
 
 
+def test_trailing_comments_on_steps(parse):
+    steps = parse(START + "@deliver A | 3  # three of them\n!if low A # check\nPriya: order #1 # stays\n"
+                  "!endif   # done\n@deliver a\\#1 | 2\n").steps
+    assert steps[0] == Action(4, "deliver", ["A", "3"])
+    assert steps[1].args == ["A"] and steps[1].then == [Message(6, "Priya", "order #1 # stays")]
+    assert steps[2] == Action(8, "deliver", ["a#1", "2"])
+
+
+def test_byte_order_mark(tmp_path, registry):
+    path = tmp_path / "bom.txt"
+    path.write_text(START + "Priya: hi\n", encoding="utf-8-sig")
+    assert read(path, registry).steps == [Message(4, "Priya", "hi")]
+
+
 def test_expect_label(parse):
     (step,) = parse(START + '!expect "nuts counted once" not low A\n').steps
     assert step == Expect(4, True, "low", ["A"], "nuts counted once")
@@ -121,6 +135,9 @@ def test_escaped_pipe_in_arguments(parse):
     (START + "!endif\n", "line 4: !endif without an !if"),
     (START + "!else\n", "line 4: !else without an open !if"),
     (START + "!if low A\n!else\n!else\n!endif\n", "line 6: a second !else for the !if on line 4"),
+    (START + "!if low A\n!else if low B\n!endif\n", "line 5: !else takes nothing after it. For 'else if'"),
+    (START + "!if low A\n!endif low A\n", "line 5: !endif takes nothing after it"),
+    (START + "@deliver {price:a | b} | 3\n", "line 4: a lone '{'. Write {{ or }} for a literal brace, or \\|"),
     (START + "Priya: {nope}\n", "line 4: no @mira.template called 'nope'"),
     (START + "Priya: {stock}\n", "line 4: {stock} gives 0 argument(s)"),
     (START + "Priya: {today:x}\n", "line 4: {today:x} gives 1 argument(s)"),

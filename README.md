@@ -46,7 +46,7 @@ Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
 
 | Line | Meaning |
 |---|---|
-| `# ...` | a comment |
+| `# ...` | a comment, on a line of its own. On a `!` or `@` line, ` # ...` at the end is a comment too (write `\#` for a `#`). In a message, `#` is just text |
 | `!start_time <date> <time> [timezone]` | required, before other steps. The timezone defaults to this machine's |
 | `!user <name>` | declare someone. Only declared users can send messages |
 | `<user>: <text>` | a message to the agent |
@@ -103,7 +103,7 @@ whatever the expects said). An `!expect` inside an `!if` only counts when its br
 In messages and arguments, templates are filled in just before the line runs:
 `{name}` and `{name:a | b}` call the interface's templates, `{!now}` (or `{!now:%A %H:%M}`) is the
 scenario time, `{!user}` is who's speaking, and `{{ }}` are literal braces. Arguments are text;
-write `\|` for a `|` inside one.
+write `\|` for a `|` inside one, including between a template's arguments: `@deliver {join:a \| b} | 3`.
 
 The whole file is checked before anything runs: unknown names, wrong argument counts, undeclared
 users and unclosed blocks fail with the line number.
@@ -153,10 +153,18 @@ mira.run()
 
   Replay shows thinking (🧠) and tool calls (🔧) above the reply, and `meta` as `key=value`
   below it. Thinking and tool calls are shown as two groups, not interleaved.
-- `mira.Secret("...")` from a template is sent to the agent but replaced by `[secret]` in
-  everything mira saves and shows.
+- `mira.Secret("...")` is sent to the agent as it is, but replaced by `[secret]` in everything
+  mira saves and shows. The value is hidden from the moment the Secret is made, also inside other
+  text, so a template can return `f"Bearer {mira.Secret(key)}"`. A changed copy, like
+  `key.upper()` or `key[:4]`, is a new string and isn't hidden. When the run ends, mira also
+  hides secrets in every other text file in the run folder: the `interface.py` copy and whatever
+  `on_end` saved (the agent's memory will often hold the real value). Binary files, like a
+  database, are left as they are, so save state as text.
+- `thinking`, `tool_calls` and `sent` must be lists; a single string is refused.
 - `mira.now()` is the scenario time, and `mira.log(...)` writes to the run's `interface.log`.
-  So does `print` inside interface functions.
+  So does `print` inside interface functions, and mira adds the traceback when one fails. Nothing
+  else goes there: output from `logging` or a subprocess only shows on screen. To keep it, capture
+  it and `print` it or pass it to `mira.log`.
 - If any interface function fails, the run stops, but `on_end` and `reset` still run.
 
 ## What a run saves
@@ -170,7 +178,7 @@ runs/
     scenario.txt    the scenario that ran
     interface.py    the interface that ran
     chat.jsonl      every message, reply and step, in order, with the scenario time
-    interface.log   what the interface logged or printed
+    interface.log   what the interface printed or passed to mira.log, and tracebacks
     ...             anything on_end saved
 ```
 

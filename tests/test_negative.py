@@ -105,6 +105,45 @@ def test_on_end_raises_still_resets(tmp_path):
     assert hooks(f) == ["reset", "on_start", "on_end", "reset"]
 
 
+def test_cleanup_failure_does_not_hide_the_first(tmp_path):
+    body = """
+@mira.call_agent
+def talk(user, text, now): raise RuntimeError("agent down")
+@mira.on_end
+def end(run): raise OSError("disk full")
+"""
+    code, screen, f = run(tmp_path, body, START + "P: hi\n")
+    assert code == 1
+    assert "Stopped: @call_agent failed: RuntimeError('agent down')\n  then: @on_end failed: OSError('disk full')" \
+        in screen
+
+
+def test_sys_exit_in_interface_is_a_failure(tmp_path):
+    body = HOOKS + """
+import sys
+@mira.call_agent
+def talk(user, text, now): sys.exit(3)
+"""
+    code, screen, f = run(tmp_path, body, START + "P: hi\nP: never\n")
+    assert code == 1
+    assert "Stopped: @call_agent failed: SystemExit(3)" in screen
+    chat = (f / "chat.jsonl").read_text()
+    assert "SystemExit(3)" in chat and "never" not in chat
+    assert hooks(f) == ["reset", "on_start", "on_end", "reset"]
+
+
+def test_secret_in_an_error_is_hidden_on_screen(tmp_path):
+    body = """
+KEY = mira.Secret("sk-live-123456")
+@mira.call_agent
+def talk(user, text, now): raise RuntimeError(f"401 for key {KEY}")
+"""
+    code, screen, f = run(tmp_path, body, START + "P: hi\n")
+    assert code == 1
+    assert "401 for key [secret]" in screen and "sk-live-123456" not in screen
+    assert "sk-live-123456" not in (f / "chat.jsonl").read_text() + (f / "interface.log").read_text()
+
+
 def test_ctrl_c(tmp_path):
     # !you waits for typing; Ctrl-C there must still run on_end and reset.
     iface, s = write(tmp_path, AGENT + HOOKS, START + "P: before\n!you P\nP: never\n")

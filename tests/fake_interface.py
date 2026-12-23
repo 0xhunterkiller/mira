@@ -4,11 +4,13 @@ Messages:   containing "fail"     → call_agent raises
             containing "silent"   → no reply
             containing "with meta" → a Reply with thinking, tool_calls and meta
             containing "bad meta", "bad thinking", "bad tool" → a Reply with that field wrong
+            containing "string thinking" → Reply(thinking="one string"), which mira refuses
             "tell <name> <text>"  → sends <text> to <name>, replies "told <name>"
             anything else         → replies "echo: <text> @ <HH:MM>"
 Actions:    @set <flag> | <value>      @boom (raises)
 Conditions: !if flag <flag> | <value>  true if the flag has that value
-Templates:  {flag:<name>}  {secret:<name>} (a Secret)  {join:<a> | <b>}  {nothing}
+Templates:  {flag:<name>}  {secret:<name>} (a Secret)  {bearer:<name>} (a plain str holding a Secret)
+            {join:<a> | <b>}  {nothing}
 Hooks:      all of them; each writes a line to interface.log
 """
 import os
@@ -32,6 +34,8 @@ def talk(user, text, now):
         return mira.Reply("x", meta={"oops": {1, 2}})
     if "bad thinking" in text:
         return mira.Reply("x", thinking=[42])
+    if "string thinking" in text:
+        return mira.Reply("x", thinking="one string")
     if "bad tool" in text:
         return mira.Reply("x", tool_calls=[{"name": "lookup"}])
     if "with meta" in text:
@@ -68,6 +72,11 @@ def flag_value(name):
 @mira.template
 def secret(name):
     return mira.Secret(f"s3cr3t-{name}-value")
+
+
+@mira.template
+def bearer(name):
+    return f"Bearer {mira.Secret(f'b34r3r-{name}-value')}"  # a plain str, but the Secret inside is hidden
 
 
 @mira.template

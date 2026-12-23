@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .output import Output
-from .registry import REGISTRY, Reply, Secret, ToolCall
+from .registry import REGISTRY, Reply, ToolCall
 from .scenario import TEMPLATE, Action, Expect, If, Message, ScenarioError, Time, You, read, template_args
 
 CONSOLE = sys.stdout
@@ -77,6 +77,7 @@ class Engine:
         self.clock = Clock(scenario.start)
         self.run = Run(scenario, output, self.clock)
         self.tee = Tee(output)
+        self.errors = []  # every failure, in order: a later one (say in @on_end) mustn't hide the first
         self.expects = []  # (line, label or the condition as run, held) for each !expect that ran
 
     # --- calling the interface ---
@@ -86,16 +87,20 @@ class Engine:
         try:
             with redirect_stdout(self.tee), redirect_stderr(self.tee):
                 return fn(*args)
-        except Exception as e:
-            self.out.log(f"\n{what} failed:\n{traceback.format_exc()}\n")
-            self.out.event(self.clock.now(), error=f"{what} failed: {e!r}")
+        except (Exception, SystemExit) as e:  # sys.exit() in the interface is a failure too
+            self.fail(f"{what} failed: {e!r}", f"\n{what} failed:\n{traceback.format_exc()}\n")
             raise Stop(f"{what} failed: {e!r}") from e
+
+    def fail(self, text, details=None):
+        """Record a failure in chat.jsonl, interface.log and the list shown when the run stops."""
+        self.errors.append(self.out.scrub(text))
+        self.out.log(details or f"\n{text}\n")
+        self.out.event(self.clock.now(), error=text)
 
     def wrong_type(self, what, value, expected):
         """An interface function returned the wrong type: stop the run."""
         text = f"{what} returned {type(value).__name__} {value!r:.80}, but must return {expected}"
-        self.out.log(f"\n{text}\n")
-        self.out.event(self.clock.now(), error=text)
+        self.fail(text)
         raise Stop(text)
 
     def hook(self, name, *args):
@@ -104,7 +109,7 @@ class Engine:
             return self.call(f"@{name}", fn, *args)
 
     def fill(self, text, user=None):
-        """Fill in templates. Secret values are remembered so nothing saved contains them."""
+        """Fill in templates. A Secret's value is hidden in everything saved or shown (see Secret)."""
         def one(m):
             token = m.group(0)
             if token in ("{{", "}}"):
@@ -118,8 +123,6 @@ class Engine:
             value = self.call(f"template {{{name}}}", fn, *template_args(arg))
             if not isinstance(value, str):  # str or mira.Secret
                 self.wrong_type(f"template {{{name}}}", value, "str or mira.Secret")
-            if isinstance(value, Secret):
-                self.out.secrets.add(str(value))
             return str(value)
         return TEMPLATE.sub(one, text)
 
@@ -299,9 +302,11 @@ def run():
     engine = Engine(scenario, output)
     try:
         engine.go()
-    except Stop as e:
+    except Stop:
         engine.say_summary()
-        say(f"\nStopped: {e}\nDetails in {output.folder / 'interface.log'}")
+        first, *later = engine.errors
+        say(f"\nStopped: {first}" + "".join(f"\n  then: {e}" for e in later)
+            + f"\nDetails in {output.folder / 'interface.log'}")
         sys.exit(1)
     except KeyboardInterrupt:
         engine.say_summary()
