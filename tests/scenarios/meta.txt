@@ -1,0 +1,6 @@
+# Reply thinking, tool_calls and meta: saved in chat.jsonl, scrubbed of secrets, shown by replay.
+!start_time 2027-01-04 09:00
+!user Priya
+
+Priya: with meta please
+Priya: with meta and {secret:k}

@@ -8,13 +8,31 @@ class Secret(str):
     """A template value the agent is sent but that runs never save: saved files show [secret]."""
 
 
-class Reply:
-    """What call_agent can return instead of a plain string.
-    text: the reply (None for no reply). sent: messages the agent sent to others, as (to, text)."""
+class ToolCall:
+    """One tool call the agent made, for Reply(tool_calls=[...]). args and result must be
+    something that can be saved as JSON."""
 
-    def __init__(self, text=None, sent=()):
+    def __init__(self, name, args=None, result=None):
+        self.name = name
+        self.args = args
+        self.result = result
+
+
+class Reply:
+    """What call_agent can return instead of a plain string. All but text are optional.
+    text:       the reply (None for no reply)
+    sent:       messages the agent sent to other users, as (to, text)
+    thinking:   the agent's thoughts, as a list of strings
+    tool_calls: the tools it used, as a list of ToolCall
+    meta:       anything else worth keeping, as a dict that can be saved as JSON (tokens, model...)
+    All of it is saved with the reply in chat.jsonl and shown by replay."""
+
+    def __init__(self, text=None, sent=(), thinking=(), tool_calls=(), meta=None):
         self.text = text
         self.sent = [(str(to), str(t)) for to, t in sent]
+        self.thinking = list(thinking)
+        self.tool_calls = list(tool_calls)
+        self.meta = meta
 
 
 class Registry:

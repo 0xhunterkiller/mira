@@ -3,6 +3,7 @@
 An interface file ends with mira.run(), and is run as:  python3 interface.py <scenario> [--check] [--runs DIR]
 """
 import argparse
+import json
 import sys
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
@@ -10,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .output import Output
-from .registry import REGISTRY, Reply, Secret
+from .registry import REGISTRY, Reply, Secret, ToolCall
 from .scenario import TEMPLATE, Action, If, Message, ScenarioError, Time, You, read, template_args
 
 CONSOLE = sys.stdout
@@ -138,14 +139,39 @@ class Engine:
             self.wrong_type("@call_agent", result, "str, None or mira.Reply")
         if isinstance(result, Reply) and not (result.text is None or isinstance(result.text, str)):
             self.wrong_type("@call_agent", result.text, "a Reply whose text is str or None")
+        extra = self.reply_extra(result) if isinstance(result, Reply) else {}
         reply = result.text if isinstance(result, Reply) else result
         sent = result.sent if isinstance(result, Reply) else []
         for to, sent_text in sent:
             self.out.event(self.clock.now(), **{"from": "agent", "to": to, "text": sent_text})
             say(f"    → {to}: {self.out.scrub(sent_text)}")
         self.out.event(self.clock.now(), **{"from": "agent", "to": user,
-                                            "text": None if reply is None else str(reply)})
+                                            "text": None if reply is None else str(reply)},
+                       **extra)
         say(f"    agent: {self.out.scrub(str(reply))}" if reply is not None else "    (no reply)")
+
+    def reply_extra(self, reply):
+        """A Reply's thinking, tool_calls and meta, checked and ready to save. Empty ones are left out."""
+        def saveable(value):
+            try:
+                json.dumps(value)
+                return True
+            except (TypeError, ValueError):
+                return False
+
+        if not all(isinstance(t, str) for t in reply.thinking):
+            self.wrong_type("@call_agent", reply.thinking, "a Reply whose thinking is a list of str")
+        calls = []
+        for c in reply.tool_calls:
+            if not (isinstance(c, ToolCall) and isinstance(c.name, str)
+                    and saveable(c.args) and saveable(c.result)):
+                self.wrong_type("@call_agent", c, "a Reply whose tool_calls are mira.ToolCall with a str "
+                                "name, and args and result that can be saved as JSON")
+            calls.append({"name": c.name, "args": c.args, "result": c.result})
+        if reply.meta is not None and not (isinstance(reply.meta, dict) and saveable(reply.meta)):
+            self.wrong_type("@call_agent", reply.meta, "a Reply whose meta is a dict that can be saved as JSON")
+        extra = {"thinking": reply.thinking, "tool_calls": calls, "meta": reply.meta}
+        return {k: v for k, v in extra.items() if v}
 
     def steps(self, steps):
         for s in steps:

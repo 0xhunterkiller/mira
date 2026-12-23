@@ -1,6 +1,8 @@
 """Whole runs: the fake interface in its own process, through mira.run()."""
 import csv
 
+import pytest
+
 
 def test_basic_messages(run_scenario):
     r = run_scenario("basic.txt")
@@ -155,3 +157,39 @@ def test_replay_latest_and_missing(run_scenario):
     p = subprocess.run([sys.executable, "-m", "mira.replay", "nope", "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     assert p.returncode == 1 and "No run called 'nope'" in p.stderr
+
+
+def test_reply_extras_saved_scrubbed_and_replayed(run_scenario):
+    import subprocess, sys
+    r = run_scenario("meta.txt")
+    assert r.code == 0, r.screen
+    first = [e for e in r.chat if e.get("from") == "agent"][0]
+    assert first["thinking"] == ["thinking about with meta please", "second thought"]
+    assert first["tool_calls"] == [{"name": "lookup", "args": {"q": "with meta please"}, "result": "found"}]
+    assert first["meta"] == {"tokens": 42}
+    saved = (r.folder / "chat.jsonl").read_text()
+    assert "s3cr3t-k-value" not in saved and "thinking about with meta and [secret]" in saved
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    out = p.stdout
+    assert "🧠 thinking" in out and "thinking about with meta please" in out and "second thought" in out
+    assert "🔧 lookup" in out and "│ found" in out
+    assert "tokens=42" in out
+    assert out.index("🧠 thinking") < out.index("🔧 lookup") < out.index("agent → Priya: meta reply")
+
+
+def test_plain_replies_have_no_extras(run_scenario):
+    r = run_scenario("basic.txt")
+    assert not any(k in e for e in r.chat for k in ("thinking", "tool_calls", "meta"))
+
+
+@pytest.mark.parametrize("text, error", [
+    ("bad meta", "meta is a dict that can be saved as JSON"),
+    ("bad thinking", "thinking is a list of str"),
+    ("bad tool", "tool_calls are mira.ToolCall"),
+])
+def test_bad_extras_stop_the_run(run_scenario, text, error):
+    r = run_scenario(f"!start_time 2027-01-04 09:00\n!user P\nP: {text}\nP: never\n")
+    assert r.code == 1
+    assert error in r.screen
+    assert "never" not in (r.folder / "chat.jsonl").read_text()

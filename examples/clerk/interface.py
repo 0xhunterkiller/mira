@@ -43,15 +43,17 @@ def talk(user, text, now):
     req = urllib.request.Request(CLERK + "/message", method="POST",
                                  data=json.dumps({"from": user, "text": text}).encode(),
                                  headers={"Content-Type": "application/json"})
+    started = time.monotonic()
     with urllib.request.urlopen(req, timeout=600) as r:
         body = json.loads(r.read())
-    for t in body.get("trace", []):  # the clerk's thinking and tool calls, for interface.log
-        if t["type"] == "tool_call":
-            mira.log(f"  tool {t['name']} {json.dumps(t['arguments'], ensure_ascii=False)}\n"
-                     f"    -> {t['result']}")
-        else:
-            mira.log(f"  {t['type']}: {t['text']}")
-    return body["reply"]
+    # The clerk's thinking and tool calls go into chat.jsonl with the reply, and show in replay.
+    trace = body.get("trace", [])
+    return mira.Reply(
+        body["reply"],
+        thinking=[t["text"] for t in trace if t["type"] == "thinking"],
+        tool_calls=[mira.ToolCall(t["name"], t["arguments"], t["result"])
+                    for t in trace if t["type"] == "tool_call"],
+        meta={"seconds": round(time.monotonic() - started, 1)})
 
 
 # --- lifecycle ---

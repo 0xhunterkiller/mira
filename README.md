@@ -72,7 +72,7 @@ import mira
 
 @mira.call_agent                       # required: send one message, return the reply
 def talk(user, text, now):
-    return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(text, sent=[(to, text)])
+    return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(...), below
 
 @mira.action
 def damage(sku, qty): ...              # @damage BRG-6205 | 5
@@ -97,6 +97,19 @@ mira.run()
 
 - Conditions must return `True` or `False`, templates `str` (or `mira.Secret`), and `call_agent`
   `str`, `None` or `mira.Reply`. Anything else stops the run.
+- `mira.Reply` carries more than the text. Every field except `text` is optional, and all of
+  them are saved with the reply in `chat.jsonl` and shown by replay:
+
+  ```python
+  mira.Reply(text,
+             sent=[("Arjun", "...")],                                   # messages to other users
+             thinking=["Check stock first.", "22 is below 30."],        # the agent's thoughts
+             tool_calls=[mira.ToolCall("find_items", {"query": "6205"}, result="...")],
+             meta={"tokens": 1834, "seconds": 7.2})                     # anything else, as JSON
+  ```
+
+  Replay shows thinking (🧠) and tool calls (🔧) above the reply, and `meta` as `key=value`
+  below it. Thinking and tool calls are shown as two groups, not interleaved.
 - `mira.Secret("...")` from a template is sent to the agent but replaced by `[secret]` in
   everything mira saves and shows.
 - `mira.now()` is the scenario time, and `mira.log(...)` writes to the run's `interface.log`.
@@ -118,7 +131,8 @@ runs/
     ...             anything on_end saved
 ```
 
-To play a run back: messages, replies, actions (`⚙`), time jumps and `!if` results:
+To play a run back: messages, replies with their thinking, tool calls and `meta`, actions (`⚙`),
+time jumps and `!if` results:
 
 ```bash
 python -m mira.replay                  # the latest run in ./runs

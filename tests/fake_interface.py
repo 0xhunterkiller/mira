@@ -2,6 +2,8 @@
 
 Messages:   containing "fail"     → call_agent raises
             containing "silent"   → no reply
+            containing "with meta" → a Reply with thinking, tool_calls and meta
+            containing "bad meta", "bad thinking", "bad tool" → a Reply with that field wrong
             "tell <name> <text>"  → sends <text> to <name>, replies "told <name>"
             anything else         → replies "echo: <text> @ <HH:MM>"
 Actions:    @set <flag> | <value>      @boom (raises)
@@ -26,6 +28,17 @@ def talk(user, text, now):
         raise RuntimeError("the agent fell over")
     if "silent" in text:
         return None
+    if "bad meta" in text:
+        return mira.Reply("x", meta={"oops": {1, 2}})
+    if "bad thinking" in text:
+        return mira.Reply("x", thinking=[42])
+    if "bad tool" in text:
+        return mira.Reply("x", tool_calls=[{"name": "lookup"}])
+    if "with meta" in text:
+        return mira.Reply(f"meta reply to {text}",
+                          thinking=[f"thinking about {text}", "second thought"],
+                          tool_calls=[mira.ToolCall("lookup", {"q": text}, "found")],
+                          meta={"tokens": 42})
     if text.startswith("tell "):
         _, name, said = text.split(" ", 2)
         return mira.Reply(f"told {name}", sent=[(name, said)])

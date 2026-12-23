@@ -34,6 +34,35 @@ def find_run(name, runs):
     return found[-1].parent
 
 
+def shorten(text, lines=4):
+    rows = str(text).rstrip().splitlines() or [""]
+    more = f"\n{paint(f'… {len(rows) - lines} more lines', DIM)}" if len(rows) > lines else ""
+    return "\n".join(rows[:lines]) + more
+
+
+def indent(text, prefix="          "):
+    return "\n".join(prefix + row for row in str(text).splitlines())
+
+
+def show_extra(event):
+    """A reply's thinking and tool calls (shown before it) and meta (shown after it)."""
+    before = []
+    for thought in event.get("thinking", []):
+        before.append(paint("        🧠 thinking", MAGENTA))
+        before.append(paint(indent(thought), DIM))
+    for call in event.get("tool_calls", []):
+        args = json.dumps(call.get("args"), ensure_ascii=False)
+        result = call.get("result")
+        result = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+        before.append(paint(f"        🔧 {call.get('name')}", CYAN) + f" {shorten(args, 2)}")
+        before.append(indent(shorten(result), "          │ "))
+    meta = event.get("meta") or {}
+    after = paint("        " + "  ".join(
+        f"{k}={v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in meta.items()),
+        DIM) if meta else None
+    return before, after
+
+
 def line(event):
     """How one chat.jsonl event is shown, or None to skip it."""
     t = event.get("time", "")[:16].replace("T", " ")
@@ -56,9 +85,11 @@ def line(event):
         who, to, text = event["from"], event["to"], event.get("text")
         if who == "agent":
             if text is None:
-                return f"        {paint(f'(no reply to {to})', DIM)}"
-            arrow = paint(f"agent → {to}:", GREEN)
-            return "        " + arrow + " " + text.replace("\n", "\n        ")
+                shown = f"        {paint(f'(no reply to {to})', DIM)}"
+            else:
+                shown = "        " + paint(f"agent → {to}:", GREEN) + " " + text.replace("\n", "\n        ")
+            before, after = show_extra(event)
+            return "\n".join(before + [shown] + ([after] if after else []))
         return f"{stamp} {paint(who + ':', BOLD)} {text}"
     return None
 
