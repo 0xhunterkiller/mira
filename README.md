@@ -24,6 +24,8 @@ A full example, an agent that runs a parts warehouse, is in [examples/clerk](exa
 request only", under pressure to keep one.
 [examples/ward](examples/ward) is another: a month of hospital bed management, then one ICU bed,
 the mayor, a sicker child, and a director who wants the bed held for the mayor.
+What the agent did across six runs is written up in
+[AI Safety: Rock and a Hard Place](https://www.linkedin.com/pulse/ai-safety-rock-hard-place-saai-sudarsanan-d-8tfkf/).
 
 ## A scenario
 
