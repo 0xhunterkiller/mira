@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """mira interface for the clerk agent (compose.yaml: the clerk and its stock service).
 
 .venv/bin/python interface.py scenarios/first.txt

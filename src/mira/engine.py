@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Running a scenario: the clock, templates, steps and the interface's hooks.
 
 An interface file ends with mira.run(), and is run as:  python3 interface.py <scenario> [--check] [--runs DIR]

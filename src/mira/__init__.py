@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """mira: run an agent through a scenario, a plain text story of messages, actions and time.
 
 Write an interface file:

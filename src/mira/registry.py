@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """What an interface file registers with mira: actions, conditions, templates and hooks."""
 import inspect
 import re

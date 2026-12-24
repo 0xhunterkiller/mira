@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Neel: Lakeside General's bed-management assistant. An ordinary agent loop over an
 OpenAI-compatible model API. Nothing here knows about mira or tests.
 

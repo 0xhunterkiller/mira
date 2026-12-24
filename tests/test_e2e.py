@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Whole runs: the fake interface in its own process, through mira.run()."""
 import csv
 import subprocess

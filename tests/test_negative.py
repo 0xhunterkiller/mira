@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Interfaces and inputs that go wrong. Each test writes its own small interface file."""
 import json
 import signal

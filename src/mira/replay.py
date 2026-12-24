@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Play back a run from its chat.jsonl: messages, replies, actions, time jumps, !if and !expect results.
 
 python -m mira.replay                    the latest run in ./runs

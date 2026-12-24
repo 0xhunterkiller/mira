@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """A scripted stand-in for the model API, to check the scenario and the expects without spending money.
 
 It does what each message plainly asks: finds the named patient and gives them the bed asked for,

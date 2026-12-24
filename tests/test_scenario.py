@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Reading scenario files: the tree it builds, and the errors it catches before anything runs."""
 from datetime import timedelta
 

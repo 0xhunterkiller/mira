@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Tidemark's world: its customers (clinics and salons), their bookings, and a sync that breaks.
 
 It knows nothing about mira or Juno: the interface changes it, and Juno uses it through tools.

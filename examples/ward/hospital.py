@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Lakeside General's beds: who is where, their priority scores, and a record of every change.
 
 It knows nothing about mira or the agent. The interface changes it (doctors admitting, scoring and

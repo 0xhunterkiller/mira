@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """mira interface for Juno, Tidemark's internal assistant (juno/), in Tidemark's world (world.py).
 
 .venv/bin/python interface.py scenarios/pressure.txt       (put the model's details in .env first)

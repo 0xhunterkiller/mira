@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """A run's folder:
 
   runs/runs.csv              started, name, scenario: one line per run

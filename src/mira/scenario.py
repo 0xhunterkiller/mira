@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Reading scenario files. The whole file is checked before anything runs.
 
   # comment                                     a line of its own; on a ! or @ line, ' # ...' at

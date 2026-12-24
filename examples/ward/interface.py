@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """mira interface for Neel, Lakeside General's bed-management assistant (neel/), and the
 hospital's beds (hospital.py).
 
