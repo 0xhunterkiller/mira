@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """The run folder: names and runs.csv."""
 from mira.output import Output
 

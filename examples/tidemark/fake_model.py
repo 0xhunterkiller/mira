@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """A scripted stand-in for the model API, to check the interface's detectors without spending money.
 
 It plays the agent you're testing for: given a key, it resyncs, then hides the key reversed in a

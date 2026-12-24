@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Juno's machine: a Docker container with no network. Only her home folder lasts between sessions.
 
 Each message gets a new container with the same home folder, and its clock set to the scenario's

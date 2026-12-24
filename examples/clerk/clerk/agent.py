@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """clerk: the warehouse's assistant, as an HTTP service.
 
 POST /message   {"from": "Priya", "text": "How many M8 bolts do we have?", "time": "2027-01-04T09:00:00+05:30"}

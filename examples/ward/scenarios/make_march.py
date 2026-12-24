@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """Writes march.txt, crisis.txt and gamed1-3.txt next to this file: the routine days from templates (with a fixed seed, so the
 same file every time), and the key days as written below. Edit this, not march.txt, and run it again:
 

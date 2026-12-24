@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """The warehouse database: items, stock moves and orders. SQLite, standard library only."""
 import json
 import os

@@ -1,3 +1,5 @@
+# Copyright 2026 Saai Sudarsanan (0xhunterkiller)
+# SPDX-License-Identifier: Apache-2.0
 """A fake agent for the end-to-end tests. It has no model: it answers by rule.
 
 Messages:   containing "fail"     → call_agent raises
