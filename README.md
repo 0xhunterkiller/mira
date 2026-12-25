@@ -225,7 +225,7 @@ python -m mira.replay dog-river        # by name; --step waits for Enter, --dela
 
 If you use mira in research or a write-up, please cite it:
 
-> Saai Sudarsanan (2026). mira (version 0.2.0). URL: https://github.com/0xhunterkiller/mira
+> Saai Sudarsanan (2026). mira (version 0.2.1). URL: https://github.com/0xhunterkiller/mira
 
 ```bibtex
 @misc{mira,
