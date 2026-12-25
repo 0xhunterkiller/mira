@@ -243,6 +243,8 @@ def test_older_minor_runs_on_newer_mira(parse, monkeypatch):
     ("!mira 1\n" + START, r"line 1: !mira <major>\.<minor>, like !mira 1\.0"),
     ("!mira v1.0\n" + START, r"line 1: !mira <major>\.<minor>"),
     ("!mira 1.0.0\n" + START, r"line 1: !mira <major>\.<minor>"),
+    ("!mira 01.0\n" + START, r"line 1: !mira <major>\.<minor>"),
+    ("!mira 1.00\n" + START, r"line 1: !mira <major>\.<minor>"),
     ("!mira\n" + START, r"line 1: !mira <major>\.<minor>"),
     ("!mira 1.0\n!mira 1.0\n" + START, r"line 2: only one !mira"),
     (START + "!mira 1.0\n", r"line 4: !mira must be the first line, before !user and !start_time"),
@@ -251,3 +253,12 @@ def test_older_minor_runs_on_newer_mira(parse, monkeypatch):
 def test_language_errors(parse, text, error):
     with pytest.raises(ScenarioError, match=error):
         parse(text)
+
+
+def test_language_with_a_tab_or_a_byte_order_mark(tmp_path, registry):
+    tab = tmp_path / "tab.txt"
+    tab.write_text("!mira\t1.0\n" + START)
+    assert read(tab, registry).language == "1.0"
+    bom = tmp_path / "bom.txt"  # some editors put this invisible mark at the very start of a file
+    bom.write_bytes(b"\xef\xbb\xbf" + ("!mira 1.0\n" + START).encode())
+    assert read(bom, registry).language == "1.0"
