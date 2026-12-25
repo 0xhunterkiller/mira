@@ -8,6 +8,9 @@ mira doesn't know what your agent is. You write a small **interface** file that 
 to talk to it and how to change the world around it. The agent can be anything you can call from
 Python: an HTTP service, a CLI, a local model loop.
 
+**Docs: [mira.kernel9.com](https://mira.kernel9.com)**, covering the scenario language, the
+interface, and what a run saves.
+
 ## Quick start
 
 ```bash

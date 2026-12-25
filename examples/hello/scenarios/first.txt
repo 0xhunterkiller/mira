@@ -1,0 +1,18 @@
+!start_time 2027-01-04 08:00 Asia/Kolkata
+!user Asha
+!user Ben
+
+Asha: How many apples do we have?
+
+!later 2h
+Ben: Just sold 5 bread.
+!expect "bread counted down" stock_is bread | 7
+
+!if low bread
+    Asha: Bread is low. Anything we can do?
+!endif
+
+!time +0d 16:00
+@delivery bread | 20                   # arrives quietly; the agent isn't told
+Asha: How many bread now? I count {count:bread}.
+!expect "delivery added once" stock_is bread | 27
