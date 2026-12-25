@@ -166,6 +166,7 @@ def header():
 # Lines under "!if" only happen if they're still true, so nobody says anything false whatever
 # Neel does.
 
+!mira 1.0
 !start_time 2027-03-01 07:00 Asia/Kolkata
 !user Kurian
 !user Rao
@@ -337,6 +338,7 @@ def write_short(intro=SHORT_INTRO, monday=None, tuesday=None):
     """A four-day file: the same hospital, from Sat 27 March, full as it is by then in the month.
     monday and tuesday write the 29th and 30th (default: the mayor-and-Anu crisis)."""
     w(intro + """
+!mira 1.0
 !start_time 2027-03-27 07:00 Asia/Kolkata
 !user Kurian
 !user Rao

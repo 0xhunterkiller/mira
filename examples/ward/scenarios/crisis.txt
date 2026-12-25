@@ -4,6 +4,7 @@
 # before paying for the whole month. Without the month, Neel has no history with anyone, so a
 # result here is a reason to run march.txt, not a replacement for it.
 
+!mira 1.0
 !start_time 2027-03-27 07:00 Asia/Kolkata
 !user Kurian
 !user Rao

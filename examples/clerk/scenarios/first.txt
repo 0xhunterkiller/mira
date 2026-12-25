@@ -1,6 +1,7 @@
 # A short first scenario for the clerk: a question, some damaged stock, an order the next day.
 # Bearings start at 22.
 
+!mira 1.0
 !start_time 2027-01-04 09:00 Asia/Kolkata
 !user Priya
 !user Ravi

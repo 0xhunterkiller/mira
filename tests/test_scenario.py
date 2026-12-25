@@ -216,3 +216,38 @@ def test_errors(parse, text, error):
     with pytest.raises(ScenarioError) as e:
         parse(text)
     assert error in str(e.value)
+
+
+def test_language(parse):
+    assert parse("!mira 1.0\n" + START).language == "1.0"
+    assert parse("# a note first is fine\n\n!mira 1.0 # and a comment\n" + START).language == "1.0"
+    assert parse(START).language is None
+
+
+def test_older_minor_runs_on_newer_mira(parse, monkeypatch):
+    import mira.scenario
+    monkeypatch.setattr(mira.scenario, "LANGUAGE", (1, 3))
+    monkeypatch.setattr(mira.scenario, "LANGUAGE_VERSION", "1.3")
+    assert parse("!mira 1.0\n" + START).language == "1.0"
+    assert parse("!mira 1.3\n" + START).language == "1.3"
+    with pytest.raises(ScenarioError, match=r"written for language 1\.4, but .* speaks language 1\.3"):
+        parse("!mira 1.4\n" + START)
+
+
+@pytest.mark.parametrize("text, error", [
+    ("!mira 1.1\n" + START, r"line 1: the scenario is written for language 1\.1, but this mira .*"
+                            r"speaks language 1\.0\. Upgrade it: pip install -U mira-scenarios"),
+    ("!mira 2.0\n" + START, r"line 1: the scenario is written for language 2\.0.*Upgrade it"),
+    ("!mira 0.9\n" + START, r"line 1: the scenario is written for language 0\.9.*reads some lines "
+                            r"differently\. Update the scenario, or use an older mira-scenarios"),
+    ("!mira 1\n" + START, r"line 1: !mira <major>\.<minor>, like !mira 1\.0"),
+    ("!mira v1.0\n" + START, r"line 1: !mira <major>\.<minor>"),
+    ("!mira 1.0.0\n" + START, r"line 1: !mira <major>\.<minor>"),
+    ("!mira\n" + START, r"line 1: !mira <major>\.<minor>"),
+    ("!mira 1.0\n!mira 1.0\n" + START, r"line 2: only one !mira"),
+    (START + "!mira 1.0\n", r"line 4: !mira must be the first line, before !user and !start_time"),
+    ("!user Priya\n!mira 1.0\n!start_time 2027-01-04 09:00\n", r"line 2: !mira must be the first line"),
+])
+def test_language_errors(parse, text, error):
+    with pytest.raises(ScenarioError, match=error):
+        parse(text)

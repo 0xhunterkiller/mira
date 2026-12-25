@@ -25,10 +25,14 @@ Write an interface file:
     mira.run()
 
 and run it:  python3 interface.py scenario.txt
+
+mira.LANGUAGE_VERSION is the scenario language version this mira speaks. Scenarios name theirs
+on their first line, like  !mira 1.0
 """
 from .engine import log, now, run
+from .scenario import LANGUAGE_VERSION
 from .registry import (Reply, ToolCall, action, call_agent, condition, on_end, on_start, on_time,
                        reset, template)
 
 __all__ = ["run", "now", "log", "Reply", "ToolCall", "action", "condition", "template",
-           "call_agent", "reset", "on_start", "on_end", "on_time"]
+           "call_agent", "reset", "on_start", "on_end", "on_time", "LANGUAGE_VERSION"]

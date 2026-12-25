@@ -61,11 +61,11 @@ def test_expect_all_pass(run_scenario):
     r = run_scenario("expect.txt")  # its first !expect takes a template: filled in before the check
     assert r.code == 0, r.screen
     expects = [(e["step"], e["expect"], e["line"], e.get("label")) for e in r.chat if "expect" in e]
-    assert expects == [("!expect flag color | red", True, 5, None),
-                       ("!expect not flag color | blue", True, 6, "not blue")]
+    assert expects == [("!expect flag color | red", True, 6, None),
+                       ("!expect not flag color | blue", True, 7, "not blue")]
     assert "!expect flag color | red → ✓" in r.screen
     assert '!expect "not blue" not flag color | blue → ✓' in r.screen
-    assert "expects:\n  ✓  line 5    flag color | red\n  ✓  line 6    not blue\nscore: 2/2" in r.screen
+    assert "expects:\n  ✓  line 6    flag color | red\n  ✓  line 7    not blue\nscore: 2/2" in r.screen
     assert [t for who, _, t in r.messages() if who == "Priya"] == ["still here"]
     p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
@@ -146,7 +146,8 @@ def test_time(run_scenario):
 
 
 def test_clock_never_goes_back(run_scenario):
-    r = run_scenario("""!start_time 2027-01-04 09:00 UTC
+    r = run_scenario("""!mira 1.0
+!start_time 2027-01-04 09:00 UTC
 !user Priya
 !time +1d 10:30
 Priya: take an hour
@@ -157,15 +158,15 @@ Priya: earlier
     warnings = [e["warning"] for e in r.chat if "warning" in e]
     # The slow reply has already carried the clock to 11:30, past the !time 11:00: --check can't
     # know that, so it's a warning at run time
-    assert warnings == ["!time 2027-01-05 11:00 (line 5) has already passed: the clock is at "
+    assert warnings == ["!time 2027-01-05 11:00 (line 6) has already passed: the clock is at "
                         "2027-01-05 11:30 and only moves forward, so the run carries on late"]
-    assert "⚠ !time 2027-01-05 11:00 (line 5)" in r.screen
+    assert "⚠ !time 2027-01-05 11:00 (line 6)" in r.screen
     # Priya's second message carries on at 11:30, not back at 11:00, and on_time isn't called for it
     assert [m["time"][:16] for m in r.chat if m.get("text") == "earlier"] == ["2027-01-05T11:30"]
     assert [l for l in r.log.splitlines() if l.startswith("hook on_time")][-1] == "hook on_time 2027-01-05 10:30"
     p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
-    assert "⚠ !time 2027-01-05 11:00 (line 5)" in p.stdout
+    assert "⚠ !time 2027-01-05 11:00 (line 6)" in p.stdout
 
 
 def test_agent_failure_stops_run_but_saves(run_scenario):
@@ -277,3 +278,38 @@ def test_bad_extras_stop_the_run(run_scenario, text, error):
     assert r.code == 1
     assert error in r.screen
     assert "never" not in (r.folder / "chat.jsonl").read_text()
+
+
+def test_language_recorded_and_no_warning_with_mira_line(run_scenario):
+    r = run_scenario("basic.txt")
+    assert r.code == 0, r.screen
+    assert [e.get("language") for e in r.chat if e.get("step") == "start"] == ["1.0"]
+    assert not any("warning" in e for e in r.chat)
+    assert "!mira" not in r.screen
+
+
+def test_no_mira_line_warns_and_runs_as_1_0(run_scenario):
+    r = run_scenario("!start_time 2027-01-04 09:00\n!user Priya\nPriya: hi\n")
+    assert r.code == 0, r.screen
+    text = "no !mira line: read as language 1.0. Add !mira 1.0 as the first line"
+    assert [e["warning"] for e in r.chat if "warning" in e] == [text]
+    assert f"⚠ {text}" in r.screen
+    assert [e.get("language") for e in r.chat if e.get("step") == "start"] == ["1.0"]
+    assert ("Priya", "agent", "hi") in r.messages()
+    p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
+                       capture_output=True, text=True)
+    assert f"⚠ {text}" in p.stdout
+
+
+def test_check_shows_language(run_scenario):
+    r = run_scenario("basic.txt", "--check")
+    assert r.code == 0 and "OK. Language 1.0, starts" in r.screen and "⚠" not in r.screen
+    r = run_scenario("!start_time 2027-01-04 09:00\n!user Priya\nPriya: hi\n", "--check")
+    assert r.code == 0 and "⚠" in r.screen and "no !mira line" in r.screen and "OK. Language 1.0" in r.screen
+
+
+def test_newer_language_stops_before_running(run_scenario):
+    r = run_scenario("!mira 1.9\n!start_time 2027-01-04 09:00\n!user Priya\nPriya: hi\n")
+    assert r.code == 1 and r.folder is None
+    assert "line 1: the scenario is written for language 1.9, but this mira" in r.screen
+    assert "pip install -U mira-scenarios" in r.screen

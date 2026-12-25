@@ -1,4 +1,5 @@
 # Reply thinking, tool_calls and meta: saved in chat.jsonl and shown by replay.
+!mira 1.0
 !start_time 2027-01-04 09:00
 !user Priya
 

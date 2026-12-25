@@ -20,6 +20,7 @@ users, a clock that would go backwards and unclosed blocks all fail with the lin
 
 | Line | Meaning |
 |---|---|
+| `!mira <major>.<minor>` | the language version the scenario is written in. The first line |
 | `!start_time <date> <time> [timezone]` | when the scenario starts. Required, before other steps |
 | `!user <name>` | declare someone who can send messages |
 | `<user>: <text>` | a message to the agent |
@@ -30,6 +31,31 @@ users, a clock that would go backwards and unclosed blocks all fail with the lin
 | <code>!expect ["label"] [not] &lt;condition&gt; a &#124; b</code> | record whether a condition holds (✓ or ✗) and carry on |
 | `!you <user>` | pause and type messages yourself, as that user |
 
+## The language version
+
+```text
+!mira 1.0
+```
+
+The first line of a scenario names the version of this language it's written in. This page
+describes language **1.0**; your mira's version is `mira.LANGUAGE_VERSION`, and `--check` shows the
+scenario's.
+
+A version is `major.minor`. A new minor version only adds to the language, so a scenario keeps
+running on every later mira with the same major version. A new major version can change what
+existing lines mean.
+
+| The scenario says | This mira speaks | What happens |
+|---|---|---|
+| `!mira 1.0` | 1.0, or a later 1.x | it runs |
+| `!mira 1.2` | 1.0 | refused: the scenario may use lines this mira doesn't know. Upgrade with `pip install -U mira-scenarios` |
+| `!mira 2.0` | 1.x | refused: lines may mean something else in 2.0 |
+| no `!mira` line | 1.x | it runs as 1.0, with a warning (⚠) on screen and in `chat.jsonl` |
+
+A refused scenario stops before anything runs, like any other mistake. `!mira` comes before
+`!user` and `!start_time`, and only once; comments and blank lines may come before it. The
+version a run used is saved on its `start` step in [`chat.jsonl`](running.md).
+
 ## The start
 
 ```text
@@ -37,7 +63,7 @@ users, a clock that would go backwards and unclosed blocks all fail with the lin
 ```
 
 Every scenario needs exactly one `!start_time`, before any message, action or step other than
-`!user`. It
+`!mira` and `!user`. It
 takes a date (`YYYY-MM-DD`), a time (`HH:MM`) and, optionally, an
 [IANA timezone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) like
 `Asia/Kolkata` or `Europe/London`. Without one, it uses this machine's timezone.
