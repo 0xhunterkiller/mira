@@ -120,7 +120,8 @@ A `!time` can land in the past: if slow replies have already carried the clock b
 carries on late and mira warns with ⚠. Nothing really waits; the clock jumps.
 
 Each jump calls your interface's [`on_time`](interface.md#hooks) hook, so your agent's world can
-follow the scenario's clock.
+follow the scenario's clock. The world gets there first, then mira's clock: an interface whose
+world can't skip time can wait for real in `on_time`, and the wait counts toward the jump.
 
 !!! note "A `!time` the clock must already have passed is a mistake"
     `--check` works out the earliest the clock can be at each line, from `!start_time` and the

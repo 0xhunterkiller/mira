@@ -109,7 +109,7 @@ call_agent = _hook("call_agent")  # (user, text, now) -> str, Reply or None
 reset = _hook("reset")            # () -> make the agent's state empty
 on_start = _hook("on_start")      # (run) -> bring the agent up
 on_end = _hook("on_end")          # (run) -> save state into run.folder
-on_time = _hook("on_time")        # (now) -> the scenario clock was set
+on_time = _hook("on_time")        # (now) -> the clock is moving to now; mira's clock follows once it returns
 
 
 def accepts(fn, count):

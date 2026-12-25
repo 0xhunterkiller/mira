@@ -121,6 +121,12 @@ The order of a run is:
 5. `on_end(run)`, if `on_start` finished
 6. `reset`
 
+On a jump, `on_time` runs **before** mira moves its own clock: the agent's world gets to the new
+time first. While it runs, `mira.now()` is still the time before the jump; the new time is its
+`now`. So a world that can't skip time can really wait in `on_time`, and that wait counts toward
+the jump: `!later 3m` with a 3-minute wait comes out as 3 minutes, not 6. If the world takes longer
+than the jump, the clock is already past the new time when `on_time` returns, and stays there.
+
 `run`, passed to `on_start` and `on_end`, has:
 
 | Attribute | |
