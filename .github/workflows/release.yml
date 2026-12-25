@@ -13,11 +13,11 @@ jobs:
     name: Build distribution
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
       with:
         persist-credentials: false
     - name: Set up Python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v7
       with:
         python-version: "3.x"
     - name: Check the tag matches the version in pyproject.toml
@@ -35,7 +35,7 @@ jobs:
     - name: Build a wheel and a source distribution
       run: python3 -m build
     - name: Store the distribution packages
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       with:
         name: python-package-distributions
         path: dist/
@@ -51,7 +51,7 @@ jobs:
       id-token: write  # mandatory for trusted publishing
     steps:
     - name: Download all the dists
-      uses: actions/download-artifact@v6
+      uses: actions/download-artifact@v8
       with:
         name: python-package-distributions
         path: dist/
@@ -65,11 +65,11 @@ jobs:
     permissions:
       contents: write  # to create the release
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
       with:
         persist-credentials: false
     - name: Download all the dists
-      uses: actions/download-artifact@v6
+      uses: actions/download-artifact@v8
       with:
         name: python-package-distributions
         path: dist/
