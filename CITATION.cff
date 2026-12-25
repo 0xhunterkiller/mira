@@ -7,8 +7,7 @@ abstract: >-
   drives your agent through it, and saves what was said.
 type: software
 authors:
-  - given-names: Saai
-    family-names: Sudarsanan
+  - given-names: Saai Sudarsanan
     alias: 0xhunterkiller
 version: 0.1.0
 license: Apache-2.0
