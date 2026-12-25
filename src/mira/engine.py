@@ -236,9 +236,13 @@ class Engine:
                 self.show(f"{shown} → ✓" if held else f"{shown} → ✗ (line {s.line})")
 
     def jump(self, when):
-        """Move the clock forward to when, and tell the interface."""
-        self.clock.set(when)
-        self.hook("on_time", self.clock.now())
+        """Tell the interface the clock is moving to when, then move it. The world gets there first:
+        time the interface spends on it (like really waiting) counts toward the jump, instead of
+        being added after it. If that took longer than the jump, the clock is already past when and
+        stays where it is: it never goes back."""
+        self.hook("on_time", when)
+        if when > self.clock.now():
+            self.clock.set(when)
 
     def evaluate(self, word, s):
         """Run an !if or !expect's condition. Returns (the line as run, whether it holds after not)."""
