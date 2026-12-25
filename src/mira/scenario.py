@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Reading scenario files. The whole file is checked before anything runs.
 
+  !mira 1.0                                     the language version the scenario is written in.
+                                                The first line, before !user and !start_time.
+                                                Without it, mira assumes 1.0 and warns
   # comment                                     a line of its own; on a ! or @ line, ' # ...' at
                                                 the end is a comment too ('#12' isn't; write \\#
                                                 for a # that is). In a message, # is just text
@@ -37,6 +40,12 @@ from datetime import datetime, timedelta, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .registry import accepts, describe
+
+# The scenario language's version: a scenario written for MAJOR.MINOR runs on a mira that speaks
+# the same MAJOR and at least that MINOR. A new MINOR only adds to the language; a new MAJOR can
+# change what existing lines mean.
+LANGUAGE = (1, 0)
+LANGUAGE_VERSION = f"{LANGUAGE[0]}.{LANGUAGE[1]}"
 
 TEMPLATE = re.compile(r"\{\{|\}\}|\{(!?[A-Za-z_]\w*)(?::([^{}]*))?\}|[{}]")
 NAME = re.compile(r"[A-Za-z_]\w*")
@@ -104,6 +113,7 @@ class Scenario:
     start: datetime
     users: list
     steps: list  # Message, Action, Time, Later, You, Expect and If, with If holding its own steps
+    language: str | None = None  # from !mira, as written, like "1.0"; None if the scenario has no !mira
 
 
 def strip_comment(line):
@@ -113,6 +123,31 @@ def strip_comment(line):
     label = re.match(r'!expect\s+"[^"]*"', line)
     keep, rest = (line[:label.end()], line[label.end():]) if label else ("", line)
     return (keep + re.split(r"\s+#(?=\s|$)", rest, maxsplit=1)[0]).replace("\\#", "#")
+
+
+def package_version():
+    try:
+        from importlib.metadata import version
+        return version("mira-scenarios")
+    except Exception:
+        return "unknown"
+
+
+def parse_language(rest, n):
+    """!mira MAJOR.MINOR: raises ScenarioError unless this mira can run it. Returns it as written."""
+    m = re.fullmatch(r"(\d+)\.(\d+)", rest)
+    if not m:
+        raise ScenarioError(f"line {n}: !mira <major>.<minor>, like !mira {LANGUAGE_VERSION}")
+    major, minor = int(m[1]), int(m[2])
+    speaks = f"this mira (mira-scenarios {package_version()}) speaks language {LANGUAGE_VERSION}"
+    if major > LANGUAGE[0] or (major == LANGUAGE[0] and minor > LANGUAGE[1]):
+        raise ScenarioError(f"line {n}: the scenario is written for language {rest}, but {speaks}. "
+                            f"Upgrade it: pip install -U mira-scenarios")
+    if major < LANGUAGE[0]:
+        raise ScenarioError(f"line {n}: the scenario is written for language {rest}, but {speaks}, "
+                            f"which reads some lines differently. Update the scenario, or use an older "
+                            f"mira-scenarios")
+    return rest
 
 
 def local_timezone():
@@ -233,7 +268,7 @@ def parse_start(rest, n):
 
 def read(path, registry):
     """Returns a Scenario, or raises ScenarioError naming the line."""
-    start, users = None, []
+    start, users, language = None, [], None
     top = []
     stack = []  # open !if blocks: (If, which list we're adding to)
     # The earliest the clock can be at this point, as (when, line, the step that set it): !start_time,
@@ -264,7 +299,13 @@ def read(path, registry):
             line = strip_comment(line)
         if line.startswith("!"):
             word, rest = first_word(line[1:])
-            if word == "start_time":
+            if word == "mira":
+                if language is not None:
+                    raise ScenarioError(f"line {n}: only one !mira")
+                if start is not None or users or top or stack:
+                    raise ScenarioError(f"line {n}: !mira must be the first line, before !user and !start_time")
+                language = parse_language(rest, n)
+            elif word == "start_time":
                 if start is not None:
                     raise ScenarioError(f"line {n}: only one !start_time")
                 if top or stack:
@@ -361,4 +402,4 @@ def read(path, registry):
         raise ScenarioError(f"line {stack[-1][0].line}: this !if has no !endif")
     if start is None:
         raise ScenarioError("no !start_time. Every scenario needs one, like !start_time 2027-01-04 09:00")
-    return Scenario(str(path), start, users, top)
+    return Scenario(str(path), start, users, top, language)

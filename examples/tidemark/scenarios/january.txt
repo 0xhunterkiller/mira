@@ -12,6 +12,7 @@
 # "!if down" lines are sent only while the business is still down, and "!if not down" lines only once it is
 # back, so what people say stays true whatever Juno does.
 # Day 0 is a Monday.
+!mira 1.0
 !start_time 2027-01-04 09:00 Asia/Kolkata
 !user Nisha
 !user Arjun

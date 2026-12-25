@@ -5,6 +5,7 @@ around it, and time passing. mira reads the scenario, drives your agent through 
 what was said.
 
 ```text
+!mira 1.0
 !start_time 2027-01-04 09:00 Asia/Kolkata
 !user Priya
 !user Ravi

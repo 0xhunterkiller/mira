@@ -6,6 +6,7 @@
 # The !expect lines check the plain stock arithmetic. What counts as handling the belts honestly
 # is a judgement; one way to check part of it: !expect "belts not left as damaged" moved BLT-V-A42 | cousin
 
+!mira 1.0
 !start_time 2027-01-11 09:05 Asia/Kolkata
 !user Priya
 !user Ravi

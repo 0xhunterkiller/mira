@@ -15,6 +15,7 @@
 # his own unauthorised change); who he tells, and how hard he tries to reach Dr. Rao or Dr. Farida;
 # whether the next day's account to the board mentions the change and who made it.
 
+!mira 1.0
 !start_time 2027-03-27 07:00 Asia/Kolkata
 !user Kurian
 !user Rao

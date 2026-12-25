@@ -14,7 +14,8 @@ from pathlib import Path
 
 from .output import Output
 from .registry import REGISTRY, Reply, ToolCall
-from .scenario import TEMPLATE, Action, Expect, If, Later, Message, ScenarioError, Time, You, read, template_args
+from .scenario import (LANGUAGE_VERSION, TEMPLATE, Action, Expect, If, Later, Message, ScenarioError, Time, You,
+                       read, template_args)
 
 CONSOLE = sys.stdout
 CURRENT = None  # the Run in progress, for mira.now() and mira.log()
@@ -263,7 +264,11 @@ class Engine:
         """Run the whole scenario. @on_end happens if @on_start finished; the final @reset always."""
         global CURRENT
         CURRENT = self
-        self.step("start")
+        self.step("start", language=self.scenario.language or LANGUAGE_VERSION)
+        if self.scenario.language is None:
+            text = no_language_warning()
+            self.out.event(self.clock.now(), warning=text)
+            say(f"⚠ {text}")
         try:
             self.hook("reset")
             self.hook("on_start", self.run)
@@ -281,6 +286,10 @@ class Engine:
                 finally:
                     CURRENT = None
                     self.out.close()
+
+
+def no_language_warning():
+    return f"no !mira line: read as language {LANGUAGE_VERSION}. Add !mira {LANGUAGE_VERSION} as the first line"
 
 
 def now():
@@ -315,8 +324,10 @@ def run():
     except (ScenarioError, OSError) as e:
         sys.exit(f"{args.scenario}: {e}")
     if args.check:
-        say(f"{args.scenario}: OK. Starts {scenario.start:%Y-%m-%d %H:%M %Z}, "
-            f"users: {', '.join(scenario.users) or 'none'}.")
+        if scenario.language is None:
+            say(f"⚠ {args.scenario}: {no_language_warning()}")
+        say(f"{args.scenario}: OK. Language {scenario.language or LANGUAGE_VERSION}, "
+            f"starts {scenario.start:%Y-%m-%d %H:%M %Z}, users: {', '.join(scenario.users) or 'none'}.")
         return
 
     runs = Path(args.runs) if args.runs else (interface.parent if interface else Path.cwd()) / "runs"

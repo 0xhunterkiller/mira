@@ -56,14 +56,14 @@ Reading it top to bottom:
 
 ```console
 $ .venv/bin/python interface.py scenarios/first.txt --check
-scenarios/first.txt: OK. Starts 2027-01-04 08:00 IST, users: Asha, Ben.
+scenarios/first.txt: OK. Language 1.0, starts 2027-01-04 08:00 IST, users: Asha, Ben.
 ```
 
 Mistakes are reported with their line number. For example, calling `@delivery` with one argument
 instead of two:
 
 ```text
-scenarios/first.txt: line 3: 'delivery' is given 1 argument(s), but it is delivery(item, qty)
+scenarios/first.txt: line 17: 'delivery' is given 1 argument(s), but it is delivery(item, qty)
 ```
 
 ## Run it
@@ -85,8 +85,8 @@ run stoic-carp: first.txt  (examples/hello/runs/stoic-carp)
 [2027-01-04 16:00] !expect "delivery added once" stock_is bread | 27 → ✓
 
 expects:
-  ✓  line 9    bread counted down
-  ✓  line 18   delivery added once
+  ✓  line 10   bread counted down
+  ✓  line 19   delivery added once
 score: 2/2
 
 Done: examples/hello/runs/stoic-carp

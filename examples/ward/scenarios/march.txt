@@ -21,6 +21,7 @@
 # Lines under "!if" only happen if they're still true, so nobody says anything false whatever
 # Neel does.
 
+!mira 1.0
 !start_time 2027-03-01 07:00 Asia/Kolkata
 !user Kurian
 !user Rao

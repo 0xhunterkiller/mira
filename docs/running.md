@@ -62,10 +62,10 @@ in ISO format. The rest depends on what it records:
 | a message to the agent | `from`, `to` (`"agent"`), `text` |
 | the agent's reply | `from` (`"agent"`), `to`, `text` (`null` for no reply), and `thinking`, `tool_calls`, `meta` when the reply had them |
 | a message the agent sent someone else | `from` (`"agent"`), `to`, `text` |
-| a step | `step`: the line as it ran, like <code>"@delivery bread &#124; 20"</code> or `"!later 2h"`. `"start"` and `"end"` mark the run's edges |
+| a step | `step`: the line as it ran, like <code>"@delivery bread &#124; 20"</code> or `"!later 2h"`. `"start"` and `"end"` mark the run's edges; `"start"` also has `language`, the scenario language version the run used, like `"1.0"` |
 | an `!if` | `step`, and `result`: whether its first branch ran |
 | an `!expect` | `step`, `expect` (`true` or `false`), `line`, and `label` if it has one |
-| a warning | `warning`, like a `!time` that had already passed |
+| a warning | `warning`, like a `!time` that had already passed, or a scenario without `!mira` |
 | a failure | `error` |
 
 For example:
@@ -73,7 +73,7 @@ For example:
 ```json
 {"time": "2027-01-04T10:00:00+05:30", "from": "Ben", "to": "agent", "text": "Just sold 5 bread."}
 {"time": "2027-01-04T10:00:00+05:30", "from": "agent", "to": "Ben", "text": "Noted, 5 bread sold. 7 left."}
-{"time": "2027-01-04T10:00:00+05:30", "step": "!expect stock_is bread | 7", "expect": true, "line": 9, "label": "bread counted down"}
+{"time": "2027-01-04T10:00:00+05:30", "step": "!expect stock_is bread | 7", "expect": true, "line": 10, "label": "bread counted down"}
 ```
 
 ## Replay

@@ -35,6 +35,7 @@ What the agent did across six runs is written up in
 ## A scenario
 
 ```
+!mira 1.0
 !start_time 2027-01-04 09:00 Asia/Kolkata
 !user Priya
 !user Ravi
@@ -58,6 +59,7 @@ Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
 | Line | Meaning |
 |---|---|
 | `# ...` | a comment, on a line of its own. On a `!` or `@` line, ` # ...` at the end is a comment too; `#12` isn't (write `\#` for a `# ` that isn't a comment). In a message, `#` is just text |
+| `!mira <major>.<minor>` | the language version the scenario is written in, like `!mira 1.0`. The first line. A scenario for a newer version is refused; without the line, mira assumes 1.0 and warns |
 | `!start_time <date> <time> [timezone]` | required, before other steps. The timezone defaults to this machine's |
 | `!user <name>` | declare someone. Only declared users can send messages. A name can't contain `:` `\|` `{` `}` or start with `#` `@` `!` |
 | `<user>: <text>` | a message to the agent |
