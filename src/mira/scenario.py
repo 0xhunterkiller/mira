@@ -135,7 +135,7 @@ def package_version():
 
 def parse_language(rest, n):
     """!mira MAJOR.MINOR: raises ScenarioError unless this mira can run it. Returns it as written."""
-    m = re.fullmatch(r"(\d+)\.(\d+)", rest)
+    m = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)", rest)  # no leading zeros: 1.0, not 01.0 or 1.00
     if not m:
         raise ScenarioError(f"line {n}: !mira <major>.<minor>, like !mira {LANGUAGE_VERSION}")
     major, minor = int(m[1]), int(m[2])
