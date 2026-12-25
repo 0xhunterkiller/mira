@@ -1,0 +1,55 @@
+site_name: mira
+site_description: Run an agent through a scenario, a plain text story of messages, actions and time.
+site_url: https://mira.kernel9.com/
+site_author: Saai Sudarsanan (0xhunterkiller)
+repo_url: https://github.com/0xhunterkiller/mira
+repo_name: 0xhunterkiller/mira
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; 2026 Saai Sudarsanan (0xhunterkiller) &middot; Apache-2.0
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.instant
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Guide:
+      - Scenario language: language.md
+      - Interface: interface.md
+      - Running and runs: running.md
+  - Examples: examples.md
+  - Citing and license: about.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
