@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: If you use mira, please cite it using these metadata.
+title: mira
+abstract: >-
+  Run an agent through a scenario: a plain text story of people messaging it,
+  things happening around it, and time passing. mira reads the scenario,
+  drives your agent through it, and saves what was said.
+type: software
+authors:
+  - given-names: Saai Sudarsanan
+    alias: 0xhunterkiller
+version: 0.1.0
+license: Apache-2.0
+repository-code: "https://github.com/0xhunterkiller/mira"
+keywords:
+  - AI agents
+  - AI safety
+  - scenarios
