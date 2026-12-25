@@ -10,6 +10,7 @@ Python: an HTTP service, a CLI, a local model loop.
 
 **Docs: [mira.kernel9.com](https://mira.kernel9.com)**, covering the scenario language, the
 interface, and what a run saves.
+What changed in each version: [CHANGELOG.md](https://github.com/0xhunterkiller/mira/blob/main/CHANGELOG.md).
 
 ## Quick start
 

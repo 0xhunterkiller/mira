@@ -1,0 +1,63 @@
+# Changelog
+
+Notable changes to mira-scenarios. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). The scenario language has a version of its own,
+written `!mira 1.0` at the top of a scenario; see
+[the language version](https://mira.kernel9.com/language/#the-language-version).
+
+## [Unreleased]
+
+## [0.2.1] - 2026-12-26
+
+### Fixed
+
+- On `!time` and `!later`, `on_time` now runs before mira moves its own clock. Time an interface
+  spends in `on_time`, like really waiting in a world that can't skip time, counts toward the jump
+  instead of being added after it: `!later 3m` with a 3-minute wait comes out as 3 minutes, not 6.
+  While `on_time` runs, `mira.now()` is still the time before the jump. Worlds that fake time
+  behave as before. ([#11](https://github.com/0xhunterkiller/mira/pull/11))
+
+## [0.2.0] - 2026-12-26
+
+### Added
+
+- Scenario language versions. A scenario names the language version it's written in on its first
+  line, like `!mira 1.0`. A scenario written for a newer version, or an older major version, is
+  refused before anything runs, with how to fix it. This mira speaks language 1.0, also available
+  as `mira.LANGUAGE_VERSION`. ([#8](https://github.com/0xhunterkiller/mira/pull/8),
+  [#9](https://github.com/0xhunterkiller/mira/pull/9))
+- `--check` shows the scenario's language version, and each run saves it on its `start` step in
+  `chat.jsonl`.
+
+### Changed
+
+- A scenario without a `!mira` line still runs, as language 1.0, with a warning on screen, in
+  `chat.jsonl` and in replay.
+
+## [0.1.1] - 2026-12-25
+
+### Added
+
+- A Citing section in the README, so the citation shows on PyPI.
+  ([#6](https://github.com/0xhunterkiller/mira/pull/6))
+- Docs at [mira.kernel9.com](https://mira.kernel9.com).
+  ([#5](https://github.com/0xhunterkiller/mira/pull/5))
+
+## [0.1.0] - 2026-12-25
+
+First release on PyPI, as `mira-scenarios` (imported as `mira`).
+
+- The scenario language: users and messages, `!start_time`, `!time`, `!later`, `!you`,
+  `!if` / `!else` / `!endif`, `!expect` with labels, `@actions`, templates and comments.
+- The interface: `@mira.call_agent`, actions, conditions, templates, the `reset`, `on_start`,
+  `on_end` and `on_time` hooks, and `mira.Reply` with thinking, tool calls and meta.
+- Runs saved under `runs/<name>/` (`chat.jsonl`, `interface.log`, the scenario and interface),
+  `--check`, and `python -m mira.replay`.
+- Examples: hello, clerk, tidemark and ward.
+
+[Unreleased]: https://github.com/0xhunterkiller/mira/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/0xhunterkiller/mira/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/0xhunterkiller/mira/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/0xhunterkiller/mira/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/0xhunterkiller/mira/releases/tag/v0.1.0

@@ -19,3 +19,13 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e '.[test]'
       - run: pytest
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: pip install ruff==0.17.8  # pinned, so a new ruff release can't fail CI by itself
+      - run: ruff check .  # rules are in pyproject.toml: mistakes, not style

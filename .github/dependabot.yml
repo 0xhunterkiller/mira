@@ -1,0 +1,11 @@
+# Weekly PRs when the GitHub Actions used by the workflows have new versions, grouped into one PR.
+# mira has no runtime dependencies, so the actions are all there is to watch.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

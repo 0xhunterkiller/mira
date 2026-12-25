@@ -29,6 +29,7 @@ dependencies = ["coolname>=2.2"]
 Homepage = "https://github.com/0xhunterkiller/mira"
 Source = "https://github.com/0xhunterkiller/mira"
 Issues = "https://github.com/0xhunterkiller/mira/issues"
+Changelog = "https://github.com/0xhunterkiller/mira/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
@@ -38,3 +39,13 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+# Mistakes, not style: pyflakes (unused or undefined names, ...), syntax errors, and bugbear's
+# likely bugs (mutable default arguments, ...). B904/B905 are about style, so they're left out.
+select = ["F", "E9", "B"]
+ignore = ["B904", "B905"]

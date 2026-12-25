@@ -1,4 +1,5 @@
 # Publishes mira-scenarios when a version tag is pushed: git tag v0.1.0 && git push origin v0.1.0
+# Then creates the GitHub Release, with the version's notes from CHANGELOG.md.
 # Built on PyPA's guide (Trusted Publishing, no API tokens):
 # https://packaging.python.org/en/latest/guides/publishing-package-distribution-releases-using-github-actions-ci-cd-workflows/
 name: release
@@ -25,6 +26,10 @@ jobs:
         if [ "v$version" != "$GITHUB_REF_NAME" ]; then
           echo "Tag $GITHUB_REF_NAME doesn't match version $version in pyproject.toml"; exit 1
         fi
+    - name: Check CHANGELOG.md has notes for this version
+      run: |
+        version="${GITHUB_REF_NAME#v}"
+        grep -qF "## [$version]" CHANGELOG.md || { echo "No '## [$version]' section in CHANGELOG.md"; exit 1; }
     - name: Install pypa/build
       run: python3 -m pip install build --user
     - name: Build a wheel and a source distribution
@@ -52,3 +57,28 @@ jobs:
         path: dist/
     - name: Publish to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    name: GitHub Release
+    needs: [publish-to-pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # to create the release
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - name: Download all the dists
+      uses: actions/download-artifact@v6
+      with:
+        name: python-package-distributions
+        path: dist/
+    - name: Create the release, with its notes from CHANGELOG.md
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version="${GITHUB_REF_NAME#v}"
+        # the lines between this version's heading and the next one
+        awk -v head="## [$version]" 'index($0, head) == 1 {on = 1; next} on && /^(## \[|\[[^]]*\]: )/ {exit} on' CHANGELOG.md > notes.md
+        gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+          --title "mira-scenarios $version" --notes-file notes.md
