@@ -219,6 +219,25 @@ python -m mira.replay                  # the latest run in ./runs
 python -m mira.replay dog-river        # by name; --step waits for Enter, --delay 0.5 paces it
 ```
 
+## Citing
+
+If you use mira in research or a write-up, please cite it:
+
+> Saai Sudarsanan (2026). mira (version 0.1.1). URL: https://github.com/0xhunterkiller/mira
+
+```bibtex
+@misc{mira,
+author = {Saai Sudarsanan},
+month = {12},
+title = {mira},
+url = {https://github.com/0xhunterkiller/mira},
+year = {2026}
+}
+```
+
+These come from [CITATION.cff](https://github.com/0xhunterkiller/mira/blob/main/CITATION.cff),
+which also drives the **Cite this repository** button on GitHub.
+
 ## Tests
 
 ```bash
