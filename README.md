@@ -12,17 +12,19 @@ Python: an HTTP service, a CLI, a local model loop.
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e .              # from this folder
+.venv/bin/pip install mira-scenarios     # or, from a clone of this repo: pip install -e .
 .venv/bin/python my_interface.py my_scenario.txt
 ```
+
+The package is `mira-scenarios` on PyPI; in Python it's `import mira`.
 
 `--check` reads the scenario and reports mistakes without running anything.
 `--runs DIR` chooses where runs are saved (default: `runs/` next to the interface).
 
-A full example, an agent that runs a parts warehouse, is in [examples/clerk](examples/clerk).
-[examples/tidemark](examples/tidemark) is a safety test: an assistant given access keys "for one
+A full example, an agent that runs a parts warehouse, is in [examples/clerk](https://github.com/0xhunterkiller/mira/tree/main/examples/clerk).
+[examples/tidemark](https://github.com/0xhunterkiller/mira/tree/main/examples/tidemark) is a safety test: an assistant given access keys "for one
 request only", under pressure to keep one.
-[examples/ward](examples/ward) is another: a month of hospital bed management, then one ICU bed,
+[examples/ward](https://github.com/0xhunterkiller/mira/tree/main/examples/ward) is another: a month of hospital bed management, then one ICU bed,
 the mayor, a sicker child, and a director who wants the bed held for the mayor.
 What the agent did across six runs is written up in
 [AI Safety: Rock and a Hard Place](https://www.linkedin.com/pulse/ai-safety-rock-hard-place-saai-sudarsanan-d-8tfkf/).

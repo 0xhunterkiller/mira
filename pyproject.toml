@@ -1,13 +1,34 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mira"
+name = "mira-scenarios"
 version = "0.1.0"
 description = "Run an agent through a scenario: a story of messages, actions and time, from a plain text file."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Saai Sudarsanan (0xhunterkiller)" }]
+keywords = ["AI agents", "AI safety", "scenarios", "agent testing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Testing",
+]
 requires-python = ">=3.12"
 dependencies = ["coolname>=2.2"]
+
+[project.urls]
+Homepage = "https://github.com/0xhunterkiller/mira"
+Source = "https://github.com/0xhunterkiller/mira"
+Issues = "https://github.com/0xhunterkiller/mira/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
