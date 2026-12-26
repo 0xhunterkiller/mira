@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mira-scenarios"
-version = "0.2.1"
+version = "0.3.0"
 description = "Run an agent through a scenario: a story of messages, actions and time, from a plain text file."
 readme = "README.md"
 license = "Apache-2.0"
