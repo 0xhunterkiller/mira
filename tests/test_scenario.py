@@ -235,12 +235,12 @@ def test_older_minor_runs_on_newer_mira(parse, monkeypatch):
 
 
 @pytest.mark.parametrize("text, error", [
-    ("!mira 1.1\n" + START, r"line 1: the scenario is written for language 1\.1, but this mira .*"
-                            r"speaks language 1\.0\. Upgrade it: pip install -U mira-scenarios"),
+    ("!mira 1.2\n" + START, r"line 1: the scenario is written for language 1\.2, but this mira .*"
+                            r"speaks language 1\.1\. Upgrade it: pip install -U mira-scenarios"),
     ("!mira 2.0\n" + START, r"line 1: the scenario is written for language 2\.0.*Upgrade it"),
     ("!mira 0.9\n" + START, r"line 1: the scenario is written for language 0\.9.*reads some lines "
                             r"differently\. Update the scenario, or use an older mira-scenarios"),
-    ("!mira 1\n" + START, r"line 1: !mira <major>\.<minor>, like !mira 1\.0"),
+    ("!mira 1\n" + START, r"line 1: !mira <major>\.<minor>, like !mira 1\.1"),
     ("!mira v1.0\n" + START, r"line 1: !mira <major>\.<minor>"),
     ("!mira 1.0.0\n" + START, r"line 1: !mira <major>\.<minor>"),
     ("!mira 01.0\n" + START, r"line 1: !mira <major>\.<minor>"),
@@ -262,3 +262,24 @@ def test_language_with_a_tab_or_a_byte_order_mark(tmp_path, registry):
     bom = tmp_path / "bom.txt"  # some editors put this invisible mark at the very start of a file
     bom.write_bytes(b"\xef\xbb\xbf" + ("!mira 1.0\n" + START).encode())
     assert read(bom, registry).language == "1.0"
+
+
+def test_clock(parse):
+    assert parse("!mira 1.1\n" + START).clock == "realtime"
+    assert parse("!mira 1.1\n!clock stepped\n" + START).clock == "stepped"
+    assert parse("!mira 1.1\n# a note\n\n!clock realtime  # the default, said out loud\n" + START).clock == "realtime"
+    assert parse(START).clock == "realtime"
+
+
+@pytest.mark.parametrize("text, error", [
+    ("!mira 1.0\n!clock stepped\n" + START, r"line 2: !clock is new in language 1\.1: start the scenario with !mira 1\.1"),
+    ("!clock stepped\n" + START, r"line 1: !clock is new in language 1\.1"),
+    ("!mira 1.1\n" + START + "!clock stepped\n", r"line 5: !clock goes right after !mira, before !user and !start_time"),
+    ("!mira 1.1\n!user Priya\n!clock stepped\n!start_time 2027-01-04 09:00\n", r"line 3: !clock goes right after !mira"),
+    ("!mira 1.1\n!clock fast\n" + START, r"line 2: !clock realtime or !clock stepped"),
+    ("!mira 1.1\n!clock\n" + START, r"line 2: !clock realtime or !clock stepped"),
+    ("!mira 1.1\n!clock stepped\n!clock stepped\n" + START, r"line 3: only one !clock"),
+])
+def test_clock_errors(parse, text, error):
+    with pytest.raises(ScenarioError, match=error):
+        parse(text)

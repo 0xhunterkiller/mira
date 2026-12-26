@@ -61,6 +61,7 @@ Ravi: There are {stock:BRG-6205} now. It's {!now:%A}.
 |---|---|
 | `# ...` | a comment, on a line of its own. On a `!` or `@` line, ` # ...` at the end is a comment too; `#12` isn't (write `\#` for a `# ` that isn't a comment). In a message, `#` is just text |
 | `!mira <major>.<minor>` | the language version the scenario is written in, like `!mira 1.0`. The first line. A scenario for a newer version is refused; without the line, mira assumes 1.0 and warns |
+| `!clock stepped` | (language 1.1) right after `!mira`: the clock moves only on `!time` and `!later`, not with real time. For simulations; the default, realtime, is right for agents |
 | `!start_time <date> <time> [timezone]` | required, before other steps. The timezone defaults to this machine's |
 | `!user <name>` | declare someone. Only declared users can send messages. A name can't contain `:` `\|` `{` `}` or start with `#` `@` `!` |
 | `<user>: <text>` | a message to the agent |

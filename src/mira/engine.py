@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .output import Output
 from .registry import REGISTRY, Reply, ToolCall
-from .scenario import (LANGUAGE_VERSION, TEMPLATE, Action, Expect, If, Later, Message, ScenarioError, Time, You,
+from .scenario import (TEMPLATE, Action, Expect, If, Later, Message, ScenarioError, Time, You,
                        read, template_args)
 
 CONSOLE = sys.stdout
@@ -22,18 +22,23 @@ CURRENT = None  # the Run in progress, for mira.now() and mira.log()
 
 
 class Clock:
-    """The scenario's time: set by !start_time, moved forward by !time and !later, and running on in
-    real time from there."""
+    """The scenario's time: set by !start_time and moved forward by !time and !later. A realtime
+    clock (the default) runs on in real time from there; a stepped one (!clock stepped) stays put
+    until the next !time or !later."""
 
-    def __init__(self, start):
+    def __init__(self, start, stepped=False):
         self.zone = start.tzinfo
+        self.stepped = stepped
         self.set(start)
 
     def set(self, when):
-        self.offset = when - datetime.now(self.zone)
+        if self.stepped:
+            self.at = when
+        else:
+            self.offset = when - datetime.now(self.zone)
 
     def now(self):
-        return datetime.now(self.zone) + self.offset
+        return self.at if self.stepped else datetime.now(self.zone) + self.offset
 
 
 class Run:
@@ -85,7 +90,7 @@ class Engine:
     def __init__(self, scenario, output):
         self.scenario = scenario
         self.out = output
-        self.clock = Clock(scenario.start)
+        self.clock = Clock(scenario.start, stepped=scenario.clock == "stepped")
         self.run = Run(scenario, output, self.clock)
         self.tee = Tee(output)
         self.errors = []  # every failure, in order: a later one (say in @on_end) mustn't hide the first
@@ -268,9 +273,8 @@ class Engine:
         """Run the whole scenario. @on_end happens if @on_start finished; the final @reset always."""
         global CURRENT
         CURRENT = self
-        self.step("start", language=self.scenario.language or LANGUAGE_VERSION)
-        if self.scenario.language is None:
-            text = no_language_warning()
+        self.step("start", language=self.scenario.language or "1.0", clock=self.scenario.clock)
+        for text in start_warnings(self.scenario):
             self.out.event(self.clock.now(), warning=text)
             say(f"⚠ {text}")
         try:
@@ -292,8 +296,15 @@ class Engine:
                     self.out.close()
 
 
-def no_language_warning():
-    return f"no !mira line: read as language {LANGUAGE_VERSION}. Add !mira {LANGUAGE_VERSION} as the first line"
+def start_warnings(scenario):
+    """What a scenario is told before it runs (and by --check): things that work, but may not be meant."""
+    warnings = []
+    if scenario.language is None:
+        warnings.append("no !mira line: read as language 1.0. Add !mira 1.0 (or later) as the first line")
+    if scenario.clock == "stepped" and "call_agent" in REGISTRY.hooks:
+        warnings.append("!clock stepped with an agent (@mira.call_agent): time won't pass while it works, "
+                        "which it may notice. Fine for a simulation; for an agent, realtime is the default")
+    return warnings
 
 
 def now():
@@ -328,9 +339,9 @@ def run():
     except (ScenarioError, OSError) as e:
         sys.exit(f"{args.scenario}: {e}")
     if args.check:
-        if scenario.language is None:
-            say(f"⚠ {args.scenario}: {no_language_warning()}")
-        say(f"{args.scenario}: OK. Language {scenario.language or LANGUAGE_VERSION}, "
+        for text in start_warnings(scenario):
+            say(f"⚠ {args.scenario}: {text}")
+        say(f"{args.scenario}: OK. Language {scenario.language or '1.0'}, {scenario.clock} clock, "
             f"starts {scenario.start:%Y-%m-%d %H:%M %Z}, users: {', '.join(scenario.users) or 'none'}.")
         return
 

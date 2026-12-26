@@ -62,7 +62,7 @@ in ISO format. The rest depends on what it records:
 | a message to the agent | `from`, `to` (`"agent"`), `text` |
 | the agent's reply | `from` (`"agent"`), `to`, `text` (`null` for no reply), and `thinking`, `tool_calls`, `meta` when the reply had them |
 | a message the agent sent someone else | `from` (`"agent"`), `to`, `text` |
-| a step | `step`: the line as it ran, like <code>"@delivery bread &#124; 20"</code> or `"!later 2h"`. `"start"` and `"end"` mark the run's edges; `"start"` also has `language`, the scenario language version the run used, like `"1.0"` |
+| a step | `step`: the line as it ran, like <code>"@delivery bread &#124; 20"</code> or `"!later 2h"`. `"start"` and `"end"` mark the run's edges; `"start"` also has `language`, the scenario language version the run used, like `"1.1"`, and `clock`, `"realtime"` or `"stepped"` |
 | an `!if` | `step`, and `result`: whether its first branch ran |
 | an `!expect` | `step`, `expect` (`true` or `false`), `line`, and `label` if it has one |
 | a warning | `warning`, like a `!time` that had already passed, or a scenario without `!mira` |

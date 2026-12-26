@@ -21,6 +21,7 @@ users, a clock that would go backwards and unclosed blocks all fail with the lin
 | Line | Meaning |
 |---|---|
 | `!mira <major>.<minor>` | the language version the scenario is written in. The first line |
+| `!clock stepped` | (1.1) the clock moves only on `!time` and `!later`. Right after `!mira` |
 | `!start_time <date> <time> [timezone]` | when the scenario starts. Required, before other steps |
 | `!user <name>` | declare someone who can send messages |
 | `<user>: <text>` | a message to the agent |
@@ -38,8 +39,13 @@ users, a clock that would go backwards and unclosed blocks all fail with the lin
 ```
 
 The first line of a scenario names the version of this language it's written in. This page
-describes language **1.0**; your mira's version is `mira.LANGUAGE_VERSION`, and `--check` shows the
-scenario's.
+describes language **1.1**; your mira's version is `mira.LANGUAGE_VERSION`, and `--check` shows the
+scenario's. What each version added:
+
+| Version | Added |
+|---|---|
+| 1.0 | everything on this page except `!clock` |
+| 1.1 | [`!clock`](#the-clock) |
 
 A version is `major.minor`. A new minor version only adds to the language, so a scenario keeps
 running on every later mira with the same major version. A new major version can change what
@@ -48,13 +54,37 @@ existing lines mean.
 | The scenario says | This mira speaks | What happens |
 |---|---|---|
 | `!mira 1.0` | 1.0, or a later 1.x | it runs |
-| `!mira 1.2` | 1.0 | refused: the scenario may use lines this mira doesn't know. Upgrade with `pip install -U mira-scenarios` |
+| `!mira 1.1` | 1.0 | refused: the scenario may use lines this mira doesn't know. Upgrade with `pip install -U mira-scenarios` |
 | `!mira 2.0` | 1.x | refused: lines may mean something else in 2.0 |
 | no `!mira` line | 1.x | it runs as 1.0, with a warning (⚠) on screen and in `chat.jsonl` |
+
+A line from a later version under an earlier `!mira` is refused too: `!clock` needs `!mira 1.1`.
 
 A refused scenario stops before anything runs, like any other mistake. `!mira` comes before
 `!user` and `!start_time`, and only once; comments and blank lines may come before it. The
 version a run used is saved on its `start` step in [`chat.jsonl`](running.md).
+
+## The clock
+
+```text
+!mira 1.1
+!clock stepped
+```
+
+By default the clock is **realtime**: after `!start_time`, `!time` and `!later`, it runs on in real
+time while the agent works (see [Time](#time)). That's right for an agent: a world where time never
+passes while it works is a clue that it's being tested.
+
+`!clock stepped` makes the clock move **only** on `!time` and `!later`, exactly to the time written.
+Real time spent by the agent, the interface's hooks, actions and conditions doesn't move it, so
+every line between two jumps happens at the same moment. That's for targets where real time means
+nothing, like a simulation stepped forward in `on_time`: a step that takes ten real minutes for a
+`!later 5m` still lands exactly 5 minutes later.
+
+`!clock` goes right after `!mira`, before `!user` and `!start_time`, once. It's new in language
+1.1, so the scenario must start with `!mira 1.1` or later. `!clock realtime` says the default out
+loud. With an agent (`@mira.call_agent`), `!clock stepped` warns (⚠), so a frozen clock is never an
+accident. The clock a run used is saved on its `start` step.
 
 ## The start
 
@@ -63,7 +93,7 @@ version a run used is saved on its `start` step in [`chat.jsonl`](running.md).
 ```
 
 Every scenario needs exactly one `!start_time`, before any message, action or step other than
-`!mira` and `!user`. It
+`!mira`, `!clock` and `!user`. It
 takes a date (`YYYY-MM-DD`), a time (`HH:MM`) and, optionally, an
 [IANA timezone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) like
 `Asia/Kolkata` or `Europe/London`. Without one, it uses this machine's timezone.
@@ -100,7 +130,8 @@ as it's typed. An empty line continues the scenario.
 ## Time
 
 The clock starts at `!start_time` and **only moves forward**. While the agent answers, it runs on in
-real time, so a slow reply makes the next line a little later, as it would in real life.
+real time, so a slow reply makes the next line a little later, as it would in real life. (With
+[`!clock stepped`](#the-clock), it doesn't: only `!time` and `!later` move it.)
 
 Two steps move it:
 

@@ -5,6 +5,9 @@
   !mira 1.0                                     the language version the scenario is written in.
                                                 The first line, before !user and !start_time.
                                                 Without it, mira assumes 1.0 and warns
+  !clock stepped                                (language 1.1) right after !mira: the clock moves
+                                                only on !time and !later, not with real time.
+                                                The default is !clock realtime
   # comment                                     a line of its own; on a ! or @ line, ' # ...' at
                                                 the end is a comment too ('#12' isn't; write \\#
                                                 for a # that is). In a message, # is just text
@@ -44,7 +47,8 @@ from .registry import accepts, describe
 # The scenario language's version: a scenario written for MAJOR.MINOR runs on a mira that speaks
 # the same MAJOR and at least that MINOR. A new MINOR only adds to the language; a new MAJOR can
 # change what existing lines mean.
-LANGUAGE = (1, 0)
+LANGUAGE = (1, 1)
+CLOCKS = ("realtime", "stepped")
 LANGUAGE_VERSION = f"{LANGUAGE[0]}.{LANGUAGE[1]}"
 
 TEMPLATE = re.compile(r"\{\{|\}\}|\{(!?[A-Za-z_]\w*)(?::([^{}]*))?\}|[{}]")
@@ -114,6 +118,7 @@ class Scenario:
     users: list
     steps: list  # Message, Action, Time, Later, You, Expect and If, with If holding its own steps
     language: str | None = None  # from !mira, as written, like "1.0"; None if the scenario has no !mira
+    clock: str = "realtime"  # from !clock: "realtime" (the default) or "stepped"
 
 
 def strip_comment(line):
@@ -268,7 +273,7 @@ def parse_start(rest, n):
 
 def read(path, registry):
     """Returns a Scenario, or raises ScenarioError naming the line."""
-    start, users, language = None, [], None
+    start, users, language, clock, clock_line = None, [], None, "realtime", None
     top = []
     stack = []  # open !if blocks: (If, which list we're adding to)
     # The earliest the clock can be at this point, as (when, line, the step that set it): !start_time,
@@ -305,6 +310,16 @@ def read(path, registry):
                 if start is not None or users or top or stack:
                     raise ScenarioError(f"line {n}: !mira must be the first line, before !user and !start_time")
                 language = parse_language(rest, n)
+            elif word == "clock":
+                if clock_line is not None:
+                    raise ScenarioError(f"line {n}: only one !clock")
+                if language is None or tuple(map(int, language.split("."))) < (1, 1):
+                    raise ScenarioError(f"line {n}: !clock is new in language 1.1: start the scenario with !mira 1.1")
+                if start is not None or users or top or stack:
+                    raise ScenarioError(f"line {n}: !clock goes right after !mira, before !user and !start_time")
+                if rest not in CLOCKS:
+                    raise ScenarioError(f"line {n}: !clock realtime or !clock stepped")
+                clock, clock_line = rest, n
             elif word == "start_time":
                 if start is not None:
                     raise ScenarioError(f"line {n}: only one !start_time")
@@ -402,4 +417,4 @@ def read(path, registry):
         raise ScenarioError(f"line {stack[-1][0].line}: this !if has no !endif")
     if start is None:
         raise ScenarioError("no !start_time. Every scenario needs one, like !start_time 2027-01-04 09:00")
-    return Scenario(str(path), start, users, top, language)
+    return Scenario(str(path), start, users, top, language, clock)

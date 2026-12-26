@@ -291,7 +291,7 @@ def test_language_recorded_and_no_warning_with_mira_line(run_scenario):
 def test_no_mira_line_warns_and_runs_as_1_0(run_scenario):
     r = run_scenario("!start_time 2027-01-04 09:00\n!user Priya\nPriya: hi\n")
     assert r.code == 0, r.screen
-    text = "no !mira line: read as language 1.0. Add !mira 1.0 as the first line"
+    text = "no !mira line: read as language 1.0. Add !mira 1.0 (or later) as the first line"
     assert [e["warning"] for e in r.chat if "warning" in e] == [text]
     assert f"⚠ {text}" in r.screen
     assert [e.get("language") for e in r.chat if e.get("step") == "start"] == ["1.0"]
@@ -303,7 +303,7 @@ def test_no_mira_line_warns_and_runs_as_1_0(run_scenario):
 
 def test_check_shows_language(run_scenario):
     r = run_scenario("basic.txt", "--check")
-    assert r.code == 0 and "OK. Language 1.0, starts" in r.screen and "⚠" not in r.screen
+    assert r.code == 0 and "OK. Language 1.0, realtime clock, starts" in r.screen and "⚠" not in r.screen
     r = run_scenario("!start_time 2027-01-04 09:00\n!user Priya\nPriya: hi\n", "--check")
     assert r.code == 0 and "⚠" in r.screen and "no !mira line" in r.screen and "OK. Language 1.0" in r.screen
 
