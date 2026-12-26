@@ -56,7 +56,7 @@ Reading it top to bottom:
 
 ```console
 $ .venv/bin/python interface.py scenarios/first.txt --check
-scenarios/first.txt: OK. Language 1.0, starts 2027-01-04 08:00 IST, users: Asha, Ben.
+scenarios/first.txt: OK. Language 1.0, realtime clock, starts 2027-01-04 08:00 IST, users: Asha, Ben.
 ```
 
 Mistakes are reported with their line number. For example, calling `@delivery` with one argument

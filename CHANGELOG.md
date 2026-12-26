@@ -8,6 +8,13 @@ written `!mira 1.0` at the top of a scenario; see
 
 ## [Unreleased]
 
+### Added
+
+- Scenario language 1.1: `!clock stepped`, right after `!mira 1.1`, makes the clock move only on
+  `!time` and `!later`, exactly to the time written, for targets like simulations where real time
+  means nothing. Realtime stays the default; with an agent, a stepped clock warns. The clock a run
+  used is saved on its `start` step, and `--check` shows it.
+
 ## [0.2.1] - 2026-12-26
 
 ### Fixed
