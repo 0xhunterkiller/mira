@@ -10,6 +10,9 @@ written `!mira 1.0` at the top of a scenario; see
 
 ### Added
 
+- `--repeat N` runs a scenario N times in a row, each run with its own folder. The `start` step of
+  each run in `chat.jsonl` records `repeat`, like `[3, 10]`. The exit code is the worst of the
+  runs.
 - `python -m mira.summary`: how often each `!expect` held across saved runs, with a 95% interval,
   grouped by scenario (and its text, so an edited scenario counts apart). `--csv` writes the table.
 

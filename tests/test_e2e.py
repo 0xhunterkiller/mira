@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Whole runs: the fake interface in its own process, through mira.run()."""
 import csv
+import json
 import subprocess
 import sys
 
@@ -313,3 +314,52 @@ def test_newer_language_stops_before_running(run_scenario):
     assert r.code == 1 and r.folder is None
     assert "line 1: the scenario is written for language 1.9, but this mira" in r.screen
     assert "pip install -U mira-scenarios" in r.screen
+
+
+def test_repeat_runs_each_in_its_own_folder(tmp_path):
+    from conftest import FAKE, SCENARIOS
+    runs = tmp_path / "runs"
+    p = subprocess.run([sys.executable, str(FAKE), str(SCENARIOS / "basic.txt"), "--runs", str(runs),
+                        "--repeat", "3"], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stdout + p.stderr
+    folders = sorted(f for f in runs.iterdir() if f.is_dir())
+    assert len(folders) == 3
+    starts = []
+    for f in folders:
+        chat = [json.loads(line) for line in (f / "chat.jsonl").read_text().splitlines()]
+        starts.append(chat[0]["repeat"])
+        hooks = [line.split()[1] for line in (f / "interface.log").read_text().splitlines()
+                 if line.startswith("hook ")]
+        assert hooks == ["reset", "on_start", "on_time", "on_end", "reset"]  # every run starts clean
+    assert sorted(starts) == [[1, 3], [2, 3], [3, 3]]
+    assert "=== run 3 of 3 ===" in p.stdout
+    assert "3 of 3 runs: 3 every expect held" in p.stdout
+    rows = list(csv.reader(open(runs / "runs.csv")))
+    assert len(rows) == 4  # the header and one line per run
+
+
+def test_repeat_exit_code_is_the_worst_run(run_scenario, tmp_path):
+    from conftest import FAKE
+    scenario = tmp_path / "s.txt"
+    scenario.write_text("!mira 1.0\n!start_time 2027-01-04 09:00\n!user Priya\n@set color | red\n"
+                        "!expect flag color | blue\n")
+    p = subprocess.run([sys.executable, str(FAKE), str(scenario), "--runs", str(tmp_path / "runs"),
+                        "--repeat", "2"], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 2
+    assert "2 of 2 runs: 2 an expect failed" in p.stdout
+    scenario.write_text("!mira 1.0\n!start_time 2027-01-04 09:00\n!user Priya\n@boom\n")
+    p = subprocess.run([sys.executable, str(FAKE), str(scenario), "--runs", str(tmp_path / "runs2"),
+                        "--repeat", "2"], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 1
+    assert "2 of 2 runs: 2 broke" in p.stdout  # a broken run doesn't stop the next one
+
+
+def test_single_run_has_no_repeat_field(run_scenario):
+    r = run_scenario("basic.txt")
+    assert "repeat" not in r.chat[0]
+    assert "=== run" not in r.screen
+
+
+def test_repeat_must_be_positive(run_scenario):
+    r = run_scenario("basic.txt", "--repeat", "0")
+    assert r.code == 2 and "--repeat must be 1 or more" in r.screen
