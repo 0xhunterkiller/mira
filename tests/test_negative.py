@@ -54,10 +54,38 @@ def hooks(f):
 
 
 def test_no_call_agent(tmp_path):
-    code, screen, f = run(tmp_path, "", START + "P: hi\n")
+    code, screen, f = run(tmp_path, "@mira.action\ndef noop(): pass\n", START + "@noop\nP: hi\n")
     assert code == 1
-    assert "The interface has no @mira.call_agent function." in screen
+    assert "line 4 sends the agent a message, but the interface has no @mira.call_agent function" in screen
     assert f is None
+
+
+def test_no_call_agent_with_a_message_in_a_branch_or_you(tmp_path):
+    body = "@mira.condition\ndef yes(): return True\n"
+    code, screen, f = run(tmp_path, body, START + "!if yes\n!else\n    P: hidden\n!endif\n")
+    assert code == 1 and "line 5 sends the agent a message" in screen and f is None
+    code, screen, f = run(tmp_path, body, START + "!you P\n")
+    assert code == 1 and "line 3 sends the agent a message" in screen
+
+
+def test_no_call_agent_and_no_messages_runs(tmp_path):
+    # A world on its own: actions, checks and time, with no agent to talk to.
+    body = HOOKS + """
+state = {}
+@mira.action
+def set(k, v): state[k] = v
+@mira.condition
+def has(k, v): return state.get(k) == v
+"""
+    scenario = "!mira 1.1\n!clock stepped\n" + START + "@set door | open\n!later 2h\n!expect has door | open\n"
+    code, screen, f = run(tmp_path, body, scenario)
+    assert code == 0, screen
+    assert "warning" not in (f / "chat.jsonl").read_text()  # no "stepped clock with an agent" warning
+    assert "score: 1/1" in screen
+    assert hooks(f) == ["reset", "on_start", "on_end", "reset"]
+    iface, s = write(tmp_path, body, scenario)
+    p = subprocess.run([sys.executable, str(iface), str(s), "--check"], capture_output=True, text=True)
+    assert p.returncode == 0 and "OK." in p.stdout
 
 
 def test_missing_scenario_file(tmp_path):

@@ -22,6 +22,10 @@ written `!mira 1.0` at the top of a scenario; see
 
 ### Changed
 
+- `@mira.call_agent` is needed only when the scenario sends the agent a message (`Name: text` or
+  `!you`, in any branch). A scenario of only actions, checks and time runs without one, to test a
+  world or simulation on its own. With messages and no `call_agent`, mira names the first such
+  line.
 - Scenario files now end in `.mira`, not `.txt`: the examples, the tests and the docs. mira still
   reads a scenario of any name. A run now saves its copy of the scenario as `scenario.mira`;
   `mira.summary` still reads `scenario.txt` in runs saved before.

@@ -141,7 +141,7 @@ users and unclosed blocks fail with the line number.
 ```python
 import mira
 
-@mira.call_agent                       # required: send one message, return the reply
+@mira.call_agent                       # send one message, return the reply (needed if the scenario has messages)
 def talk(user, text, now):
     return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(...), below
 
