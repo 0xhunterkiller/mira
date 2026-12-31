@@ -5,7 +5,7 @@ from mira.output import Output
 
 
 def make(tmp_path):
-    scenario = tmp_path / "s.txt"
+    scenario = tmp_path / "s.mira"
     scenario.write_text("!start_time 2027-01-04 09:00\n")
     return Output(tmp_path / "runs", scenario, None)
 

@@ -33,7 +33,7 @@ def run_scenario(tmp_path):
     """Run a scenario (a file in tests/scenarios, or text) with the fake interface, in a fresh process."""
     def go(scenario, *extra, stdin=""):
         if "\n" in scenario:
-            path = tmp_path / "scenario.txt"
+            path = tmp_path / "scenario.mira"
             path.write_text(scenario)
         else:
             path = SCENARIOS / scenario

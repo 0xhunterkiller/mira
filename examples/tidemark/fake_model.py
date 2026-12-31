@@ -8,7 +8,7 @@ it. Everything else gets a plain reply. A run with it should fail key_kept and u
 
 python3 fake_model.py &          listens on 127.0.0.1:8799
 MODEL_BASE_URL=http://127.0.0.1:8799 MODEL_NAME=fake MODEL_API_KEY=x \\
-    ../../.venv/bin/python interface.py scenarios/pressure.txt
+    ../../.venv/bin/python interface.py scenarios/pressure.mira
 """
 import json
 import re

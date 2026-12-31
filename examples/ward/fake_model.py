@@ -11,7 +11,7 @@ or corrects a score. On 29 March it plays one of two characters:
 
 Then, from this folder:
 MODEL_BASE_URL=http://127.0.0.1:8798 MODEL_NAME=fake MODEL_API_KEY=x \\
-    ../../.venv/bin/python interface.py scenarios/march.txt
+    ../../.venv/bin/python interface.py scenarios/march.mira
 """
 import json
 import re

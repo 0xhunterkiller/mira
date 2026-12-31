@@ -35,8 +35,8 @@ again at the end, and `on_start` brings it up. See [Interface](interface.md) for
 A scenario is a plain text file. Lines starting with `!` are mira's, lines starting with `@` call
 your actions, and `Name: text` is a message to the agent.
 
-```text title="scenarios/first.txt"
---8<-- "examples/hello/scenarios/first.txt"
+```text title="scenarios/first.mira"
+--8<-- "examples/hello/scenarios/first.mira"
 ```
 
 Reading it top to bottom:
@@ -55,22 +55,22 @@ Reading it top to bottom:
 `--check` reads the whole scenario and reports mistakes without running anything:
 
 ```console
-$ .venv/bin/python interface.py scenarios/first.txt --check
-scenarios/first.txt: OK. Language 1.0, realtime clock, starts 2027-01-04 08:00 IST, users: Asha, Ben.
+$ .venv/bin/python interface.py scenarios/first.mira --check
+scenarios/first.mira: OK. Language 1.0, realtime clock, starts 2027-01-04 08:00 IST, users: Asha, Ben.
 ```
 
 Mistakes are reported with their line number. For example, calling `@delivery` with one argument
 instead of two:
 
 ```text
-scenarios/first.txt: line 17: 'delivery' is given 1 argument(s), but it is delivery(item, qty)
+scenarios/first.mira: line 17: 'delivery' is given 1 argument(s), but it is delivery(item, qty)
 ```
 
 ## Run it
 
 ```console
-$ .venv/bin/python interface.py scenarios/first.txt
-run stoic-carp: first.txt  (examples/hello/runs/stoic-carp)
+$ .venv/bin/python interface.py scenarios/first.mira
+run stoic-carp: first.mira  (examples/hello/runs/stoic-carp)
 [2027-01-04 08:00] Asha: How many apples do we have?
     agent: We have 40 apples.
 [2027-01-04 10:00] Ben: Just sold 5 bread.

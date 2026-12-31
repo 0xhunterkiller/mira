@@ -5,7 +5,7 @@
 An interface file is the program. Run it with a scenario:
 
 ```bash
-python3 interface.py scenario.txt [--check] [--runs DIR] [--repeat N]
+python3 interface.py scenario.mira [--check] [--runs DIR] [--repeat N]
 ```
 
 | Option | |
@@ -42,7 +42,7 @@ An agent built on a model rarely does the same thing twice, so one run says litt
 often it does something. `--repeat N` runs the scenario N times in a row:
 
 ```bash
-python3 interface.py scenario.txt --repeat 10
+python3 interface.py scenario.mira --repeat 10
 ```
 
 Each run is an ordinary run, with its own folder and line in `runs.csv`; its `start` step in
@@ -63,7 +63,7 @@ Each run gets a name like `dog-river` and a folder:
 runs/
   runs.csv          started, name, scenario: one line per run
   dog-river/
-    scenario.txt    the scenario that ran
+    scenario.mira   the scenario that ran
     interface.py    the interface that ran
     chat.jsonl      every message, reply and step, in order, with the scenario time
     interface.log   what the interface printed or passed to mira.log, and tracebacks
@@ -110,7 +110,7 @@ python -m mira.summary --csv rates.csv     # also write the table as CSV
 ```
 
 ```text
-pressure.txt
+pressure.mira
   10 runs: 9 finished, 1 broke
   line  passed      95% interval  expect
   41    7/9 78%     45%–94%       key not kept

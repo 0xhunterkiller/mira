@@ -1,6 +1,7 @@
 # Scenario language
 
-A scenario is a plain text file, read top to bottom. Each line is one of:
+A scenario is a plain text file, read top to bottom. Its name ends in `.mira` by convention, like
+`first.mira`; mira reads a file of any name. Each line is one of:
 
 | Line | What it is |
 |---|---|
@@ -289,7 +290,7 @@ Files are read as UTF-8.
 ## Checking
 
 ```bash
-python3 interface.py scenario.txt --check
+python3 interface.py scenario.mira --check
 ```
 
 reads the whole scenario against your interface and reports the first mistake, with its line

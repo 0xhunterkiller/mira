@@ -31,7 +31,7 @@ def talk(user, text, now): return "ok"
 def write(tmp_path, body, scenario):
     iface = tmp_path / "iface.py"
     iface.write_text("import mira\n" + body + "\nmira.run()\n")
-    s = tmp_path / "s.txt"
+    s = tmp_path / "s.mira"
     s.write_text(scenario)
     return iface, s
 
@@ -62,10 +62,10 @@ def test_no_call_agent(tmp_path):
 
 def test_missing_scenario_file(tmp_path):
     iface, _ = write(tmp_path, AGENT, START)
-    p = subprocess.run([sys.executable, str(iface), str(tmp_path / "nope.txt")],
+    p = subprocess.run([sys.executable, str(iface), str(tmp_path / "nope.mira")],
                        capture_output=True, text=True)
     assert p.returncode == 1
-    assert "nope.txt" in p.stderr and "No such file" in p.stderr
+    assert "nope.mira" in p.stderr and "No such file" in p.stderr
 
 
 def test_template_raises(tmp_path):

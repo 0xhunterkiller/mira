@@ -10,7 +10,7 @@ import pytest
 
 
 def test_basic_messages(run_scenario):
-    r = run_scenario("basic.txt")
+    r = run_scenario("basic.mira")
     assert r.code == 0, r.screen
     assert r.messages() == [
         ("Priya", "agent", "hello"),
@@ -26,30 +26,30 @@ def test_basic_messages(run_scenario):
 
 
 def test_run_folder_contents(run_scenario):
-    r = run_scenario("basic.txt")
+    r = run_scenario("basic.mira")
     names = {p.name for p in r.folder.iterdir()}
-    assert names == {"scenario.txt", "interface.py", "chat.jsonl", "interface.log", "saved.txt"}
+    assert names == {"scenario.mira", "interface.py", "chat.jsonl", "interface.log", "saved.txt"}
     assert r.folder.name.count("-") >= 1  # a coolname like dog-river
     rows = list(csv.reader(open(r.folder.parent / "runs.csv")))
     assert rows[0] == ["started", "name", "scenario"]
-    assert rows[1][1:] == [r.folder.name, "basic.txt"]
+    assert rows[1][1:] == [r.folder.name, "basic.mira"]
 
 
 def test_hooks_run_in_order(run_scenario):
-    r = run_scenario("basic.txt")
+    r = run_scenario("basic.mira")
     hooks = [l.split()[1] for l in r.log.splitlines() if l.startswith("hook ")]
     assert hooks == ["reset", "on_start", "on_time", "on_end", "reset"]
     assert "users=Priya,Arjun" in r.log
 
 
 def test_prints_go_to_log_and_screen(run_scenario):
-    r = run_scenario("basic.txt")
+    r = run_scenario("basic.mira")
     assert "agent got from Priya: hello" in r.log
     assert "agent got from Priya: hello" in r.screen
 
 
 def test_branches(run_scenario):
-    r = run_scenario("branches.txt")
+    r = run_scenario("branches.mira")
     assert r.code == 0, r.screen
     said = [text for who, _, text in r.messages() if who == "Priya"]
     assert said == ["red branch", "nested, size is not big", "blue else", "after all blocks"]
@@ -59,7 +59,7 @@ def test_branches(run_scenario):
 
 
 def test_expect_all_pass(run_scenario):
-    r = run_scenario("expect.txt")  # its first !expect takes a template: filled in before the check
+    r = run_scenario("expect.mira")  # its first !expect takes a template: filled in before the check
     assert r.code == 0, r.screen
     expects = [(e["step"], e["expect"], e["line"], e.get("label")) for e in r.chat if "expect" in e]
     assert expects == [("!expect flag color | red", True, 6, None),
@@ -123,7 +123,7 @@ def test_broken_run_with_failed_expect_exits_1_and_shows_summary(run_scenario):
 
 
 def test_templates(run_scenario):
-    r = run_scenario("templates.txt")
+    r = run_scenario("templates.mira")
     assert r.code == 0, r.screen
     said = [text for who, to, text in r.messages() if to == "agent"]
     assert said == ["flag is nothing", "tell Priya a+b too", "it is Monday 09:00 and I am Priya",
@@ -132,7 +132,7 @@ def test_templates(run_scenario):
 
 
 def test_time(run_scenario):
-    r = run_scenario("time.txt")
+    r = run_scenario("time.mira")
     replies = [(e["time"], e["text"]) for e in r.chat if e.get("from") == "agent"]
     assert [t[:16] for t, _ in replies] == ["2027-01-04T09:00", "2027-01-05T10:30", "2027-01-05T12:00",
                                             "2027-01-10T16:45"]
@@ -171,7 +171,7 @@ Priya: earlier
 
 
 def test_agent_failure_stops_run_but_saves(run_scenario):
-    r = run_scenario("failure.txt")
+    r = run_scenario("failure.mira")
     assert r.code == 1
     assert "Stopped: @call_agent failed" in r.screen
     said = [text for who, to, text in r.messages() if to == "agent"]
@@ -192,20 +192,20 @@ def test_failing_action(run_scenario):
 
 
 def test_you(run_scenario):
-    r = run_scenario("you.txt", stdin="hi from me\nsecond\n\n")
+    r = run_scenario("you.mira", stdin="hi from me\nsecond\n\n")
     assert r.code == 0, r.screen
     said = [(who, text) for who, to, text in r.messages() if to == "agent"]
     assert said == [("Priya", "before"), ("Sam", "hi from me"), ("Sam", "second"), ("Priya", "after")]
 
 
 def test_you_ends_at_end_of_input(run_scenario):
-    r = run_scenario("you.txt", stdin="only line")
+    r = run_scenario("you.mira", stdin="only line")
     assert r.code == 0, r.screen
     assert [t for _, to, t in r.messages() if to == "agent"] == ["before", "only line", "after"]
 
 
 def test_check_does_not_run(run_scenario):
-    r = run_scenario("basic.txt", "--check")
+    r = run_scenario("basic.mira", "--check")
     assert r.code == 0
     assert "OK" in r.screen
     assert r.folder is None
@@ -220,7 +220,7 @@ def test_bad_scenario_fails_before_running(run_scenario):
 
 def test_replay_shows_everything(run_scenario, tmp_path):
     import subprocess, sys
-    r = run_scenario("branches.txt")
+    r = run_scenario("branches.mira")
     p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
@@ -236,7 +236,7 @@ def test_replay_shows_everything(run_scenario, tmp_path):
 
 def test_replay_latest_and_missing(run_scenario):
     import subprocess, sys
-    r = run_scenario("basic.txt")
+    r = run_scenario("basic.mira")
     p = subprocess.run([sys.executable, "-m", "mira.replay", "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     assert r.folder.name in p.stdout and "(no reply to Priya)" in p.stdout
@@ -248,7 +248,7 @@ def test_replay_latest_and_missing(run_scenario):
 
 def test_reply_extras_saved_and_replayed(run_scenario):
     import subprocess, sys
-    r = run_scenario("meta.txt")
+    r = run_scenario("meta.mira")
     assert r.code == 0, r.screen
     first = [e for e in r.chat if e.get("from") == "agent"][0]
     assert first["thinking"] == ["thinking about with meta please", "second thought"]
@@ -264,7 +264,7 @@ def test_reply_extras_saved_and_replayed(run_scenario):
 
 
 def test_plain_replies_have_no_extras(run_scenario):
-    r = run_scenario("basic.txt")
+    r = run_scenario("basic.mira")
     assert not any(k in e for e in r.chat for k in ("thinking", "tool_calls", "meta"))
 
 
@@ -282,7 +282,7 @@ def test_bad_extras_stop_the_run(run_scenario, text, error):
 
 
 def test_language_recorded_and_no_warning_with_mira_line(run_scenario):
-    r = run_scenario("basic.txt")
+    r = run_scenario("basic.mira")
     assert r.code == 0, r.screen
     assert [e.get("language") for e in r.chat if e.get("step") == "start"] == ["1.0"]
     assert not any("warning" in e for e in r.chat)
@@ -303,7 +303,7 @@ def test_no_mira_line_warns_and_runs_as_1_0(run_scenario):
 
 
 def test_check_shows_language(run_scenario):
-    r = run_scenario("basic.txt", "--check")
+    r = run_scenario("basic.mira", "--check")
     assert r.code == 0 and "OK. Language 1.0, realtime clock, starts" in r.screen and "⚠" not in r.screen
     r = run_scenario("!start_time 2027-01-04 09:00\n!user Priya\nPriya: hi\n", "--check")
     assert r.code == 0 and "⚠" in r.screen and "no !mira line" in r.screen and "OK. Language 1.0" in r.screen
@@ -319,7 +319,7 @@ def test_newer_language_stops_before_running(run_scenario):
 def test_repeat_runs_each_in_its_own_folder(tmp_path):
     from conftest import FAKE, SCENARIOS
     runs = tmp_path / "runs"
-    p = subprocess.run([sys.executable, str(FAKE), str(SCENARIOS / "basic.txt"), "--runs", str(runs),
+    p = subprocess.run([sys.executable, str(FAKE), str(SCENARIOS / "basic.mira"), "--runs", str(runs),
                         "--repeat", "3"], capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stdout + p.stderr
     folders = sorted(f for f in runs.iterdir() if f.is_dir())
@@ -340,7 +340,7 @@ def test_repeat_runs_each_in_its_own_folder(tmp_path):
 
 def test_repeat_exit_code_is_the_worst_run(run_scenario, tmp_path):
     from conftest import FAKE
-    scenario = tmp_path / "s.txt"
+    scenario = tmp_path / "s.mira"
     scenario.write_text("!mira 1.0\n!start_time 2027-01-04 09:00\n!user Priya\n@set color | red\n"
                         "!expect flag color | blue\n")
     p = subprocess.run([sys.executable, str(FAKE), str(scenario), "--runs", str(tmp_path / "runs"),
@@ -355,11 +355,11 @@ def test_repeat_exit_code_is_the_worst_run(run_scenario, tmp_path):
 
 
 def test_single_run_has_no_repeat_field(run_scenario):
-    r = run_scenario("basic.txt")
+    r = run_scenario("basic.mira")
     assert "repeat" not in r.chat[0]
     assert "=== run" not in r.screen
 
 
 def test_repeat_must_be_positive(run_scenario):
-    r = run_scenario("basic.txt", "--repeat", "0")
+    r = run_scenario("basic.mira", "--repeat", "0")
     assert r.code == 2 and "--repeat must be 1 or more" in r.screen

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The smallest useful mira interface: a stand-in agent for a corner shop's stock.
 
-    python3 interface.py scenarios/first.txt
+    python3 interface.py scenarios/first.mira
 
 Replace ShopAgent with your own agent: an HTTP call, a CLI, a model loop.
 """

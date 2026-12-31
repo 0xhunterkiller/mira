@@ -27,7 +27,7 @@ Write an interface file:
 
     mira.run()
 
-and run it:  python3 interface.py scenario.txt
+and run it:  python3 interface.py scenario.mira
 
 mira.LANGUAGE_VERSION is the scenario language version this mira speaks. Scenarios name theirs
 on their first line, like  !mira 1.0

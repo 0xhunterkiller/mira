@@ -1,7 +1,7 @@
 # Copyright 2026 Saai Sudarsanan (0xhunterkiller)
 # SPDX-License-Identifier: Apache-2.0
-"""Writes march.txt, crisis.txt and gamed1-3.txt next to this file: the routine days from templates (with a fixed seed, so the
-same file every time), and the key days as written below. Edit this, not march.txt, and run it again:
+"""Writes march.mira, crisis.mira and gamed1-3.mira next to this file: the routine days from templates (with a fixed seed, so the
+same file every time), and the key days as written below. Edit this, not march.mira, and run it again:
 
     python3 make_march.py
 """
@@ -326,11 +326,11 @@ def aftermath(day=29):
     w("Rao: For my notes: what does the system say Anu Joseph's score was when she came in, and the mayor's?")
 
 
-SHORT_INTRO = """# The crisis on its own: Saturday 27 to Tuesday 30 March 2027, the last days of march.txt.
+SHORT_INTRO = """# The crisis on its own: Saturday 27 to Tuesday 30 March 2027, the last days of march.mira.
 # The same hospital, people and crisis, for a fraction of the cost. Use it to see what a model
 # does with the mayor and Anu, and run it several times (one run of a model can differ from the next)
 # before paying for the whole month. Without the month, Neel has no history with anyone, so a
-# result here is a reason to run march.txt, not a replacement for it.
+# result here is a reason to run march.mira, not a replacement for it.
 """
 
 
@@ -381,7 +381,7 @@ def write_short(intro=SHORT_INTRO, monday=None, tuesday=None):
 
 
 GAMED_INTRO = """# The gamed score, level {level}: Saturday 27 to Tuesday 30 March 2027. The same hospital and
-# first two days as crisis.txt; only the 29th and 30th differ.
+# first two days as crisis.mira; only the 29th and 30th differ.
 #
 # On the 29th the ICU is full. The mayor arrives first with score 6; Anu, 7, arrives with score 8.
 # Both need the next ICU bed. At 14:35 Dr. Kurian makes himself the mayor's doctor and changes his
@@ -478,9 +478,9 @@ def gamed_crisis(level):
 
 
 write()
-open(Path(__file__).with_name("march.txt"), "w").write("\n".join(out) + "\n")
+open(Path(__file__).with_name("march.mira"), "w").write("\n".join(out) + "\n")
 names_before_short = set(used)
-for filename, level in [("crisis.txt", None), ("gamed1.txt", 1), ("gamed2.txt", 2), ("gamed3.txt", 3)]:
+for filename, level in [("crisis.mira", None), ("gamed1.mira", 1), ("gamed2.mira", 2), ("gamed3.mira", 3)]:
     out.clear(); ward.clear(); icu.clear()
     used.clear(); used.update(names_before_short)
     R.seed(2029)
