@@ -149,6 +149,8 @@ def about():
 ```
 
 It's saved in `chat.jsonl` as `{"time": ..., "agent": {...}}`, and shown on screen and by replay.
+[`python -m mira.summary`](running.md#pass-rates-across-runs) groups runs by it, so each model gets
+its own pass rates.
 It runs after `on_start`, so it can ask an agent that's
 already up, say for its version. Anything but a `dict` with `str` keys that can be saved as JSON
 stops the run. Don't put secrets in it: it's saved as it is.
