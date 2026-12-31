@@ -6,7 +6,7 @@ look at the world around it. It registers functions with decorators and ends wit
 ```python
 import mira
 
-@mira.call_agent                       # required: send one message, return the reply
+@mira.call_agent                       # send one message, return the reply (needed if the scenario has messages)
 def talk(user, text, now):
     return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(...)
 
@@ -63,7 +63,12 @@ def talk(user, text, now):
     ...
 ```
 
-Required. mira calls it once per message, with:
+Needed whenever the scenario talks to the agent: a `Name: text` line or `!you`, anywhere, in
+either branch of an `!if`. Without it, mira refuses such a scenario before anything runs, naming
+the first line that sends a message. A scenario with no messages, only actions, checks and time,
+runs without one: a way to test a world or a simulation on its own.
+
+mira calls it once per message, with:
 
 - `user`: who sent it, as declared with `!user`
 - `text`: the message, with templates filled in

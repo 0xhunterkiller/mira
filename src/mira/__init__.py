@@ -7,7 +7,7 @@ Write an interface file:
     import mira
 
     @mira.call_agent
-    def talk(user, text, now):          # required: send a message to your agent, return its reply
+    def talk(user, text, now):          # send a message to your agent, return its reply (needed if the scenario has messages)
         ...
 
     @mira.action

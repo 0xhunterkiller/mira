@@ -353,12 +353,14 @@ def run():
     main = sys.modules["__main__"]
     interface = Path(main.__file__).resolve() if getattr(main, "__file__", None) else None
 
-    if "call_agent" not in REGISTRY.hooks:
-        sys.exit("The interface has no @mira.call_agent function.")
     try:
         scenario = read(args.scenario, REGISTRY)
     except (ScenarioError, OSError) as e:
         sys.exit(f"{args.scenario}: {e}")
+    talks = first_message(scenario.steps)
+    if talks and "call_agent" not in REGISTRY.hooks:
+        sys.exit(f"{args.scenario}: line {talks.line} sends the agent a message, but the interface has no "
+                 f"@mira.call_agent function. A scenario without messages or !you can run without one.")
     if args.check:
         for text in start_warnings(scenario):
             say(f"⚠ {args.scenario}: {text}")
@@ -378,6 +380,19 @@ def run():
             break
     say(repeat_summary(codes, args.repeat))
     sys.exit(130 if 130 in codes.values() else max(codes.values()))
+
+
+def first_message(steps):
+    """The first message or !you in the scenario, in either branch of any !if, or None: a scenario
+    without one never talks to an agent, so it doesn't need @call_agent."""
+    for s in steps:
+        if isinstance(s, (Message, You)):
+            return s
+        if isinstance(s, If):
+            found = [m for m in (first_message(s.then), first_message(s.otherwise)) if m]
+            if found:
+                return min(found, key=lambda m: m.line)
+    return None
 
 
 def run_once(scenario, scenario_path, runs, interface, repeat=None, named=False):
