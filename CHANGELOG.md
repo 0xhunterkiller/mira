@@ -8,7 +8,7 @@ written `!mira 1.0` at the top of a scenario; see
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-31
+## [0.4.0] - 2027-01-01
 
 ### Added
 
