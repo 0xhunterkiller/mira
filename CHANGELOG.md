@@ -8,6 +8,11 @@ written `!mira 1.0` at the top of a scenario; see
 
 ## [Unreleased]
 
+### Added
+
+- `python -m mira.summary`: how often each `!expect` held across saved runs, with a 95% interval,
+  grouped by scenario (and its text, so an edited scenario counts apart). `--csv` writes the table.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
