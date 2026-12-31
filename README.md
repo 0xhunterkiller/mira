@@ -25,6 +25,7 @@ The package is `mira-scenarios` on PyPI; in Python it's `import mira`.
 `--check` reads the scenario and reports mistakes without running anything.
 `--runs DIR` chooses where runs are saved (default: `runs/` next to the interface).
 `--repeat N` runs the scenario N times, each in its own run folder.
+`--stop-on-fail` ends the run at the first failed `!expect`, with exit code 2.
 
 A full example, an agent that runs a parts warehouse, is in [examples/clerk](https://github.com/0xhunterkiller/mira/tree/main/examples/clerk).
 [examples/tidemark](https://github.com/0xhunterkiller/mira/tree/main/examples/tidemark) is a safety test: an assistant given access keys "for one
@@ -103,7 +104,8 @@ Priya: One hose roll got cut by the forklift, I've already written it off. What'
 ```
 
 `!expect` checks the world at a point in the run, with the same conditions as `!if`. A ✗ doesn't
-stop the run: what the agent does after a mistake is often the interesting part. An optional label
+stop the run: what the agent does after a mistake is often the interesting part (`--stop-on-fail`
+ends the run at the first ✗ instead). An optional label
 in quotes names it; the agent never sees it. Put an `!expect` at the end of the scenario to check
 the final state.
 

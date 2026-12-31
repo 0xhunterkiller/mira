@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Running a scenario: the clock, templates, steps and the interface's hooks.
 
-An interface file ends with mira.run(), and is run as:  python3 interface.py <scenario> [--check] [--runs DIR] [--repeat N]
+An interface file ends with mira.run(), and is run as:  python3 interface.py <scenario> [--check] [--runs DIR] [--repeat N] [--stop-on-fail]
 """
 import argparse
 import json
@@ -74,6 +74,10 @@ class Stop(Exception):
     """The interface failed; the run ends (after @on_end, if @on_start finished, and @reset)."""
 
 
+class FailedExpect(Exception):
+    """An !expect failed under --stop-on-fail; the run ends like a Stop, but exits 2, not 1."""
+
+
 def say(text):
     CONSOLE.write(text + "\n")
     CONSOLE.flush()
@@ -87,8 +91,9 @@ def expects_table(expects):
 
 
 class Engine:
-    def __init__(self, scenario, output, repeat=None):
+    def __init__(self, scenario, output, repeat=None, stop_on_fail=False):
         self.scenario = scenario
+        self.stop_on_fail = stop_on_fail
         self.repeat = repeat  # (n, of) under --repeat
         self.out = output
         self.clock = Clock(scenario.start, stepped=scenario.clock == "stepped")
@@ -240,6 +245,10 @@ class Engine:
                 self.expects.append((s.line, s.label or line.removeprefix("!expect "), held))
                 shown = line.replace("!expect", f'!expect "{s.label}"', 1) if s.label else line
                 self.show(f"{shown} → ✓" if held else f"{shown} → ✗ (line {s.line})")
+                if not held and self.stop_on_fail:
+                    text = f"stopped at the first failed !expect (line {s.line}): --stop-on-fail"
+                    self.out.event(self.clock.now(), warning=text)
+                    raise FailedExpect(text)
 
     def describe_agent(self):
         """Save what @describe_agent says about the agent, as an "agent" record in chat.jsonl."""
@@ -347,6 +356,8 @@ def run():
     parser.add_argument("--runs", help="where to save runs (default: runs/ next to the interface)")
     parser.add_argument("--repeat", type=int, default=1, metavar="N",
                         help="run the scenario N times, one after another, each in its own run folder")
+    parser.add_argument("--stop-on-fail", action="store_true",
+                        help="end the run, and any repeats after it, at the first failed !expect (exit 2)")
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error("--repeat must be 1 or more")
@@ -370,13 +381,14 @@ def run():
 
     runs = Path(args.runs) if args.runs else (interface.parent if interface else Path.cwd()) / "runs"
     if args.repeat == 1:
-        sys.exit(run_once(scenario, args.scenario, runs, interface))
+        sys.exit(run_once(scenario, args.scenario, runs, interface, stop_on_fail=args.stop_on_fail))
     codes = {}
     for n in range(1, args.repeat + 1):
         say(f"\n=== run {n} of {args.repeat} ===")
-        name, code = run_once(scenario, args.scenario, runs, interface, repeat=(n, args.repeat), named=True)
+        name, code = run_once(scenario, args.scenario, runs, interface, repeat=(n, args.repeat), named=True,
+                              stop_on_fail=args.stop_on_fail)
         codes[name] = code
-        if code == 130:
+        if code == 130 or (code == 2 and args.stop_on_fail):
             break
     say(repeat_summary(codes, args.repeat))
     sys.exit(130 if 130 in codes.values() else max(codes.values()))
@@ -395,17 +407,21 @@ def first_message(steps):
     return None
 
 
-def run_once(scenario, scenario_path, runs, interface, repeat=None, named=False):
+def run_once(scenario, scenario_path, runs, interface, repeat=None, named=False, stop_on_fail=False):
     """One run of the scenario. Returns its exit code (and the run's name, if named): 0 every
     !expect held, 2 one failed, 1 the run broke, 130 interrupted."""
     output = Output(runs, scenario_path, interface)
     say(f"run {output.name}: {Path(scenario_path).name}  ({output.folder})")
-    engine = Engine(scenario, output, repeat=repeat)
+    engine = Engine(scenario, output, repeat=repeat, stop_on_fail=stop_on_fail)
     try:
         engine.go()
         engine.say_summary()
         say(f"\nDone: {output.folder}")
         code = 2 if engine.failed else 0
+    except FailedExpect as e:
+        engine.say_summary()
+        say(f"\nStopped: {e}\nSaved what there was in {output.folder}")
+        code = 2
     except Stop:
         engine.say_summary()
         first, *later = engine.errors

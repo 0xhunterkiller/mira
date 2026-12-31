@@ -229,6 +229,8 @@ in the world as it is, the story stays consistent whatever the agent does:
 
 `!expect` checks the world at a point in the run, with the same conditions as `!if`. It records
 ✓ or ✗ and **carries on**: what the agent does after a mistake is often the interesting part.
+To end the run at the first ✗ instead, as in CI, run with
+[`--stop-on-fail`](running.md#the-command-line).
 
 The optional label in quotes names the check in the results. The agent never sees it.
 

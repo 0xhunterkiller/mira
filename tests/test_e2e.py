@@ -363,3 +363,52 @@ def test_single_run_has_no_repeat_field(run_scenario):
 def test_repeat_must_be_positive(run_scenario):
     r = run_scenario("basic.mira", "--repeat", "0")
     assert r.code == 2 and "--repeat must be 1 or more" in r.screen
+
+
+STOPS = """!mira 1.0
+!start_time 2027-01-04 09:00
+!user Priya
+@set color | red
+!expect "first" flag color | blue
+Priya: still going
+!expect "second" flag color | red
+"""
+
+
+def test_failed_expect_carries_on_by_default(run_scenario):
+    r = run_scenario(STOPS)
+    assert r.code == 2
+    assert ("Priya", "agent", "still going") in r.messages()
+    assert [e["expect"] for e in r.chat if "expect" in e] == [False, True]
+
+
+def test_stop_on_fail_ends_the_run_at_the_first_failed_expect(run_scenario):
+    r = run_scenario(STOPS, "--stop-on-fail")
+    assert r.code == 2, r.screen
+    assert ("Priya", "agent", "still going") not in r.messages()
+    assert [e["expect"] for e in r.chat if "expect" in e] == [False]
+    assert any("stopped at the first failed !expect (line 5)" in e.get("warning", "") for e in r.chat)
+    assert r.steps()[-1] == "end"
+    hooks = [line.split()[1] for line in r.log.splitlines() if line.startswith("hook ")]
+    assert hooks[-2:] == ["on_end", "reset"]  # on_end still saves the run
+    assert (r.folder / "saved.txt").exists()
+    assert "Stopped: stopped at the first failed !expect (line 5)" in r.screen
+    assert "expects:\n  ✗  line 5    first\nscore: 0/1" in r.screen
+
+
+def test_stop_on_fail_passes_when_every_expect_holds(run_scenario):
+    r = run_scenario(STOPS.replace("flag color | blue", "flag color | red"), "--stop-on-fail")
+    assert r.code == 0, r.screen
+    assert ("Priya", "agent", "still going") in r.messages()
+
+
+def test_stop_on_fail_skips_the_remaining_repeats(tmp_path):
+    from conftest import FAKE
+    scenario = tmp_path / "s.mira"
+    scenario.write_text(STOPS)
+    runs = tmp_path / "runs"
+    p = subprocess.run([sys.executable, str(FAKE), str(scenario), "--runs", str(runs), "--repeat", "3",
+                        "--stop-on-fail"], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 2
+    assert len([f for f in runs.iterdir() if f.is_dir()]) == 1
+    assert "1 of 3 runs: 1 an expect failed" in p.stdout
