@@ -4,7 +4,7 @@
 import inspect
 import re
 
-HOOKS = ("call_agent", "reset", "on_start", "on_end", "on_time")
+HOOKS = ("call_agent", "reset", "on_start", "on_end", "on_time", "describe_agent")
 
 
 class ToolCall:
@@ -110,6 +110,7 @@ reset = _hook("reset")            # () -> make the agent's state empty
 on_start = _hook("on_start")      # (run) -> bring the agent up
 on_end = _hook("on_end")          # (run) -> save state into run.folder
 on_time = _hook("on_time")        # (now) -> the clock is moving to now; mira's clock follows once it returns
+describe_agent = _hook("describe_agent")  # () -> dict saved in chat.jsonl: the model, its settings, versions
 
 
 def accepts(fn, count):

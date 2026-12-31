@@ -240,6 +240,20 @@ class Engine:
                 shown = line.replace("!expect", f'!expect "{s.label}"', 1) if s.label else line
                 self.show(f"{shown} → ✓" if held else f"{shown} → ✗ (line {s.line})")
 
+    def describe_agent(self):
+        """Save what @describe_agent says about the agent, as an "agent" record in chat.jsonl."""
+        if "describe_agent" not in REGISTRY.hooks:
+            return
+        about = self.hook("describe_agent")
+        if not isinstance(about, dict) or not all(isinstance(k, str) for k in about):
+            self.wrong_type("@describe_agent", about, "a dict with str keys")
+        try:
+            json.dumps(about)
+        except (TypeError, ValueError):
+            self.wrong_type("@describe_agent", about, "a dict that can be saved as JSON")
+        self.out.event(self.clock.now(), agent=about)
+        say("agent: " + ", ".join(f"{k}={v}" for k, v in about.items()))
+
     def jump(self, when):
         """Tell the interface the clock is moving to when, then move it. The world gets there first:
         time the interface spends on it (like really waiting) counts toward the jump, instead of
@@ -281,6 +295,7 @@ class Engine:
             self.hook("reset")
             self.hook("on_start", self.run)
             self.started = True
+            self.describe_agent()
             self.hook("on_time", self.clock.now())
             self.steps(self.scenario.steps)
         finally:

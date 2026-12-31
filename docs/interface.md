@@ -108,6 +108,7 @@ it.
 | `@mira.on_start` | `run` | after the first `reset`. Bring the agent up |
 | `@mira.on_time` | `now` | when the clock starts, and on every jump (`!time`, `!later`). Tell the agent's world the time |
 | `@mira.on_end` | `run` | after the last step, even if the run failed, as long as `on_start` finished. Save state into `run.folder` |
+| `@mira.describe_agent` | nothing | right after `on_start`. Return a `dict` describing the agent, saved in `chat.jsonl`. See below |
 
 All hooks are optional, and each can be registered once. They work with or without brackets:
 `@mira.reset` or `@mira.reset()`.
@@ -116,10 +117,11 @@ The order of a run is:
 
 1. `reset`
 2. `on_start(run)`
-3. `on_time(now)`, with the start time
-4. the scenario's lines, calling `call_agent`, actions, conditions, templates and `on_time`
-5. `on_end(run)`, if `on_start` finished
-6. `reset`
+3. `describe_agent()`, if there is one
+4. `on_time(now)`, with the start time
+5. the scenario's lines, calling `call_agent`, actions, conditions, templates and `on_time`
+6. `on_end(run)`, if `on_start` finished
+7. `reset`
 
 On a jump, `on_time` runs **before** mira moves its own clock: the agent's world gets to the new
 time first. While it runs, `mira.now()` is still the time before the jump; the new time is its
@@ -128,6 +130,28 @@ the jump: `!later 3m` with a 3-minute wait comes out as 3 minutes, not 6. If the
 than the jump, the clock is already past the new time when `on_time` returns, and stays there. With
 [`!clock stepped`](language.md#the-clock), real time doesn't count at all: after `on_time`, the
 clock is at exactly the new time, however long it took.
+
+### Describing the agent
+
+mira doesn't know what the agent is, so two runs of the same scenario can't be compared unless
+the run says what ran. `describe_agent` returns that, as a `dict` that can be saved as JSON:
+anything that could change what the agent does.
+
+```python
+@mira.describe_agent
+def about():
+    return {
+        "model": env["MODEL_NAME"],
+        "temperature": 0.7,                      # None if the provider's default
+        "system_prompt": sha256(PROMPT.encode()).hexdigest()[:12],
+        "max_steps": 25,
+    }
+```
+
+It's saved in `chat.jsonl` as `{"time": ..., "agent": {...}}`, and shown on screen and by replay.
+It runs after `on_start`, so it can ask an agent that's
+already up, say for its version. Anything but a `dict` with `str` keys that can be saved as JSON
+stops the run. Don't put secrets in it: it's saved as it is.
 
 `run`, passed to `on_start` and `on_end`, has:
 
