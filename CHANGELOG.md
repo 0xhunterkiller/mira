@@ -8,6 +8,8 @@ written `!mira 1.0` at the top of a scenario; see
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
 ### Added
 
 - `--repeat N` runs a scenario N times in a row, each run with its own folder. The `start` step of
@@ -98,7 +100,8 @@ First release on PyPI, as `mira-scenarios` (imported as `mira`).
   `--check`, and `python -m mira.replay`.
 - Examples: hello, clerk, tidemark and ward.
 
-[Unreleased]: https://github.com/0xhunterkiller/mira/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/0xhunterkiller/mira/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/0xhunterkiller/mira/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/0xhunterkiller/mira/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/0xhunterkiller/mira/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/0xhunterkiller/mira/compare/v0.1.1...v0.2.0
