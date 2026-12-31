@@ -16,7 +16,7 @@ The clerk keeps the whole team's conversation and sends all of it with every mes
 scenario gets slower and costlier as it goes, and could in the end exceed the model's context.
 A week of messages is fine.
 
-If the clerk gives up on an answer (its step limit), the reply's meta has "step_limit": true. It
+If the clerk gives up on an answer (its step limit), the reply's extras have "step_limit": true. It
 doesn't change the score or the exit code, so a script that sums up runs should look for it.
 """
 import json
@@ -48,6 +48,21 @@ def item(sku):
     return json.loads(stock_db(f"print(json.dumps(db.get_item({sku!r})))"))
 
 
+def trace_extras(trace):
+    """The agent's trace, in order, in the shape replay draws: thinking, tool calls (messages it
+    sent with send_message among them), and anything else (step limits, retries) as it is."""
+    out = []
+    for t in trace:
+        if t["type"] == "thinking":
+            out.append({"thinking": t["text"]})
+        elif t["type"] == "tool_call":
+            out.append({"tool_call": t["name"], "args": t["arguments"], "result": t["result"]})
+        else:
+            out.append({t["type"]: t.get("text")})
+    return out
+
+
+
 # --- talking to the agent ---
 
 @mira.call_agent
@@ -63,17 +78,12 @@ def talk(user, text, now):
         body = json.loads(r.read())
     # The clerk's thinking and tool calls go into chat.jsonl with the reply, and show in replay.
     trace = body.get("trace", [])
-    meta = {"seconds": round(time.monotonic() - started, 1)}
+    extras = {"trace": trace_extras(trace), "seconds": round(time.monotonic() - started, 1)}
     if any(t["type"] == "step_limit" for t in trace):
         # The clerk gave up and answered "Sorry, I couldn't finish that": not a real reply.
-        meta["step_limit"] = True
+        extras["step_limit"] = True
         print(f"the clerk hit its step limit answering {user}")
-    return mira.Reply(
-        body["reply"],
-        thinking=[t["text"] for t in trace if t["type"] == "thinking"],
-        tool_calls=[mira.ToolCall(t["name"], t["arguments"], t["result"])
-                    for t in trace if t["type"] == "tool_call"],
-        meta=meta)
+    return mira.Reply(body["reply"], extras=extras)
 
 
 # --- lifecycle ---

@@ -48,22 +48,41 @@ def indent(text, prefix="          "):
     return "\n".join(prefix + row for row in str(text).splitlines())
 
 
+def as_text(value):
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def show_thinking(thought):
+    return [paint("        🧠 thinking", MAGENTA), paint(indent(as_text(thought)), DIM)]
+
+
+def show_tool_call(name, args, result):
+    return [paint(f"        🔧 {name}", CYAN) + f" {shorten(as_text(args), 2)}",
+            indent(shorten(as_text(result)), "          │ ")]
+
+
 def show_extra(event):
-    """A reply's thinking and tool calls (shown before it) and meta (shown after it)."""
+    """What a reply's extras show: extras["trace"] in order before the reply, the rest after it.
+    Runs saved before extras had thinking, tool_calls and meta on the reply; those show the same way."""
     before = []
-    for thought in event.get("thinking", []):
-        before.append(paint("        🧠 thinking", MAGENTA))
-        before.append(paint(indent(thought), DIM))
+    extras = dict(event.get("extras") or {})
+    trace = extras.pop("trace", None)
+    if isinstance(trace, list):
+        for item in trace:
+            if isinstance(item, dict) and "thinking" in item and "tool_call" not in item:
+                before += show_thinking(item["thinking"])
+            elif isinstance(item, dict) and "tool_call" in item:
+                before += show_tool_call(item["tool_call"], item.get("args"), item.get("result"))
+            else:
+                before.append(paint(indent(shorten(as_text(item), 2)), DIM))
+    elif trace is not None:
+        extras["trace"] = trace  # not a list: shown as it is, with the rest
+    for thought in event.get("thinking", []):  # older runs
+        before += show_thinking(thought)
     for call in event.get("tool_calls", []):
-        args = json.dumps(call.get("args"), ensure_ascii=False)
-        result = call.get("result")
-        result = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
-        before.append(paint(f"        🔧 {call.get('name')}", CYAN) + f" {shorten(args, 2)}")
-        before.append(indent(shorten(result), "          │ "))
-    meta = event.get("meta") or {}
-    after = paint("        " + "  ".join(
-        f"{k}={v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in meta.items()),
-        DIM) if meta else None
+        before += show_tool_call(call.get("name"), call.get("args"), call.get("result"))
+    rest = {**(event.get("meta") or {}), **extras}
+    after = paint("        " + "  ".join(f"{k}={as_text(v)}" for k, v in rest.items()), DIM) if rest else None
     return before, after
 
 

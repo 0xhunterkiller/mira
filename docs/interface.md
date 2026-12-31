@@ -8,7 +8,7 @@ import mira
 
 @mira.call_agent                       # send one message, return the reply (needed if the scenario has messages)
 def talk(user, text, now):
-    return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(...)
+    return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(text, extras={...})
 
 @mira.action
 def damage(sku, qty): ...              # @damage BRG-6205 | 5
@@ -80,30 +80,45 @@ when it first answers: the scenario's next line runs as soon as `call_agent` ret
 
 ## Replies
 
-`mira.Reply` carries more than the text. Every field except `text` is optional, and all of them are
-saved with the reply in `chat.jsonl` and shown by replay:
-
-```python
-mira.Reply(text,
-           sent=[("Arjun", "...")],                                   # messages to other users
-           thinking=["Check stock first.", "22 is below 30."],        # the agent's thoughts
-           tool_calls=[mira.ToolCall("find_items", {"query": "6205"}, result="...")],
-           meta={"tokens": 1834, "seconds": 7.2})                     # anything else, as JSON
-```
+mira doesn't know what your agent is, so it doesn't decide what a reply carries beyond its text.
+`mira.Reply` has two fields:
 
 | Field | Type |
 |---|---|
-| `text` | `str`, or `None` for no reply |
-| `sent` | a list of `(to, text)` pairs of strings: messages the agent sent to other people |
-| `thinking` | a list of `str` |
-| `tool_calls` | a list of `mira.ToolCall(name, args=None, result=None)`, where `name` is a `str` and `args` and `result` can be saved as JSON |
-| `meta` | a `dict` that can be saved as JSON: tokens, model, timings, anything else |
+| `text` | the reply to the sender: a `str`, or `None` for no reply |
+| `extras` | anything else about the turn, as a `dict` that can be saved as JSON, organised however you like. Optional |
 
-`sent`, `thinking` and `tool_calls` must be lists: a single string raises `TypeError` straight
-away. A reply that doesn't fit these types stops the run.
+Both are saved with the reply in `chat.jsonl`, `extras` exactly as you gave it. Anything that isn't
+a `dict`, or can't be saved as JSON, stops the run.
 
-Replay shows thinking (🧠) and tool calls (🔧) above the reply, and `meta` as `key=value` below
-it.
+What goes in `extras` is up to the interface: the agent's thinking, its tool calls, tokens, timings,
+which provider served it. If the agent messages other people, that's one of its tools, so it goes
+in with the other tool calls.
+
+### Showing the agent's steps in replay
+
+Replay has one convention for `extras`. If `extras["trace"]` is a list, it's shown above the reply,
+**in order**:
+
+- `{"thinking": "..."}` as 🧠 thinking
+- `{"tool_call": name, "args": ..., "result": ...}` as 🔧, with its arguments and result
+- anything else, as JSON
+
+Every other key of `extras` is shown below the reply as `key=value`. For example:
+
+```python
+mira.Reply(text, extras={
+    "trace": [                                                     # in the order it happened
+        {"thinking": "Check stock first."},
+        {"tool_call": "find_items", "args": {"query": "6205"}, "result": "22 left"},
+        {"tool_call": "send_message", "args": {"name": "Arjun", "text": "Bearings are low"}, "result": "sent"},
+        {"thinking": "22 is below 30."},
+    ],
+    "tokens": 1834, "seconds": 7.2,                                # anything else
+})
+```
+
+None of this is checked: `extras` that don't follow the convention are saved and shown as JSON.
 
 ## Hooks
 

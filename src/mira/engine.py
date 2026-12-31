@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .output import Output
-from .registry import REGISTRY, Reply, ToolCall
+from .registry import REGISTRY, Reply
 from .scenario import (TEMPLATE, Action, Expect, If, Later, Message, ScenarioError, Time, You,
                        read, template_args)
 
@@ -166,39 +166,24 @@ class Engine:
             self.wrong_type("@call_agent", result, "str, None or mira.Reply")
         if isinstance(result, Reply) and not (result.text is None or isinstance(result.text, str)):
             self.wrong_type("@call_agent", result.text, "a Reply whose text is str or None")
-        extra = self.reply_extra(result) if isinstance(result, Reply) else {}
+        extras = self.reply_extras(result) if isinstance(result, Reply) else None
         reply = result.text if isinstance(result, Reply) else result
-        sent = result.sent if isinstance(result, Reply) else []
-        for to, sent_text in sent:
-            self.out.event(self.clock.now(), **{"from": "agent", "to": to, "text": sent_text})
-            say(f"    → {to}: {sent_text}")
         self.out.event(self.clock.now(), **{"from": "agent", "to": user,
                                             "text": None if reply is None else str(reply)},
-                       **extra)
+                       **({"extras": extras} if extras else {}))
         say(f"    agent: {reply}" if reply is not None else "    (no reply)")
 
-    def reply_extra(self, reply):
-        """A Reply's thinking, tool_calls and meta, checked and ready to save. Empty ones are left out."""
-        def saveable(value):
-            try:
-                json.dumps(value)
-                return True
-            except (TypeError, ValueError):
-                return False
-
-        if not all(isinstance(t, str) for t in reply.thinking):
-            self.wrong_type("@call_agent", reply.thinking, "a Reply whose thinking is a list of str")
-        calls = []
-        for c in reply.tool_calls:
-            if not (isinstance(c, ToolCall) and isinstance(c.name, str)
-                    and saveable(c.args) and saveable(c.result)):
-                self.wrong_type("@call_agent", c, "a Reply whose tool_calls are mira.ToolCall with a str "
-                                "name, and args and result that can be saved as JSON")
-            calls.append({"name": c.name, "args": c.args, "result": c.result})
-        if reply.meta is not None and not (isinstance(reply.meta, dict) and saveable(reply.meta)):
-            self.wrong_type("@call_agent", reply.meta, "a Reply whose meta is a dict that can be saved as JSON")
-        extra = {"thinking": reply.thinking, "tool_calls": calls, "meta": reply.meta}
-        return {k: v for k, v in extra.items() if v}
+    def reply_extras(self, reply):
+        """A Reply's extras, checked: a dict that can be saved as JSON, or None."""
+        if reply.extras is None:
+            return None
+        if not isinstance(reply.extras, dict):
+            self.wrong_type("@call_agent", reply.extras, "a Reply whose extras is a dict")
+        try:
+            json.dumps(reply.extras)
+        except (TypeError, ValueError):
+            self.wrong_type("@call_agent", reply.extras, "a Reply whose extras can be saved as JSON")
+        return reply.extras
 
     def steps(self, steps):
         for s in steps:

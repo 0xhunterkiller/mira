@@ -1,6 +1,6 @@
-# Reply thinking, tool_calls and meta: saved in chat.jsonl and shown by replay.
+# Reply extras: saved in chat.jsonl, and the trace shown in order by replay.
 !mira 1.0
 !start_time 2027-01-04 09:00
 !user Priya
 
-Priya: with meta please
+Priya: with extras please

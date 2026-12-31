@@ -4,11 +4,11 @@
 
 Messages:   containing "fail"     → call_agent raises
             containing "silent"   → no reply
-            containing "with meta" → a Reply with thinking, tool_calls and meta
-            containing "bad meta", "bad thinking", "bad tool" → a Reply with that field wrong
-            containing "string thinking" → Reply(thinking="one string"), which mira refuses
+            containing "with extras" → a Reply whose extras have a trace (thinking, a tool call) and tokens
+            containing "bad extras"  → Reply(extras={"oops": {1, 2}}), which can't be saved as JSON
+            containing "list extras" → Reply(extras=[...]), which isn't a dict
             containing "take an hour" → as if the reply took an hour: the scenario clock moves on 1h
-            "tell <name> <text>"  → sends <text> to <name>, replies "told <name>"
+            "tell <name> <text>"  → replies "told <name>", with a send_message tool call in its extras
             anything else         → replies "echo: <text> @ <HH:MM>"
 Actions:    @set <flag> | <value>      @boom (raises)
 Conditions: !if flag <flag> | <value>  true if the flag has that value
@@ -31,22 +31,21 @@ def talk(user, text, now):
         raise RuntimeError("the agent fell over")
     if "silent" in text:
         return None
-    if "bad meta" in text:
-        return mira.Reply("x", meta={"oops": {1, 2}})
-    if "bad thinking" in text:
-        return mira.Reply("x", thinking=[42])
-    if "string thinking" in text:
-        return mira.Reply("x", thinking="one string")
-    if "bad tool" in text:
-        return mira.Reply("x", tool_calls=[{"name": "lookup"}])
-    if "with meta" in text:
-        return mira.Reply(f"meta reply to {text}",
-                          thinking=[f"thinking about {text}", "second thought"],
-                          tool_calls=[mira.ToolCall("lookup", {"q": text}, "found")],
-                          meta={"tokens": 42})
+    if "bad extras" in text:
+        return mira.Reply("x", extras={"oops": {1, 2}})
+    if "list extras" in text:
+        return mira.Reply("x", extras=["not", "a", "dict"])
+    if "with extras" in text:
+        return mira.Reply(f"extras reply to {text}", extras={
+            "trace": [{"thinking": f"thinking about {text}"},
+                      {"tool_call": "lookup", "args": {"q": text}, "result": "found"},
+                      {"thinking": "second thought"},
+                      {"retry": "model busy"}],
+            "tokens": 42})
     if text.startswith("tell "):
         _, name, said = text.split(" ", 2)
-        return mira.Reply(f"told {name}", sent=[(name, said)])
+        return mira.Reply(f"told {name}", extras={"trace": [
+            {"tool_call": "send_message", "args": {"name": name, "text": said}, "result": "sent"}]})
     return f"echo: {text} @ {now:%H:%M}"
 
 
