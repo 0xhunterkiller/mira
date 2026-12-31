@@ -20,6 +20,12 @@ written `!mira 1.0` at the top of a scenario; see
   `agent` record, shown on screen and by replay, and `mira.summary` groups runs by it. The ward
   example uses it.
 
+### Changed
+
+- Scenario files now end in `.mira`, not `.txt`: the examples, the tests and the docs. mira still
+  reads a scenario of any name. A run now saves its copy of the scenario as `scenario.mira`;
+  `mira.summary` still reads `scenario.txt` in runs saved before.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

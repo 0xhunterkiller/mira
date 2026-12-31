@@ -49,7 +49,8 @@ def read_run(folder, scenario_name):
                 chat.append(json.loads(line))
             except json.JSONDecodeError:
                 pass  # a run still being written can end in half a line
-    text = (folder / "scenario.txt").read_bytes() if (folder / "scenario.txt").exists() else b""
+    saved = [folder / "scenario.mira", folder / "scenario.txt"]  # scenario.txt: runs saved by an older mira
+    text = next((p.read_bytes() for p in saved if p.exists()), b"")
     agent = next((e["agent"] for e in chat if isinstance(e.get("agent"), dict)), None)
     if any("error" in e for e in chat):
         ended = "broke"
@@ -59,7 +60,7 @@ def read_run(folder, scenario_name):
         ended = "finished"
     return {
         "name": folder.name,
-        "scenario": scenario_name or "scenario.txt",
+        "scenario": scenario_name or "scenario.mira",
         "version": hashlib.sha256(text).hexdigest()[:8],
         "agent": agent,
         "ended": ended,

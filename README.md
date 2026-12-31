@@ -17,7 +17,7 @@ What changed in each version: [CHANGELOG.md](https://github.com/0xhunterkiller/m
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install mira-scenarios     # or, from a clone of this repo: pip install -e .
-.venv/bin/python my_interface.py my_scenario.txt
+.venv/bin/python my_interface.py my_scenario.mira
 ```
 
 The package is `mira-scenarios` on PyPI; in Python it's `import mira`.
@@ -208,7 +208,7 @@ Each run gets a name like `dog-river`:
 runs/
   runs.csv          started, name, scenario
   dog-river/
-    scenario.txt    the scenario that ran
+    scenario.mira   the scenario that ran
     interface.py    the interface that ran
     chat.jsonl      every message, reply and step, in order, with the scenario time
     interface.log   what the interface printed or passed to mira.log, and tracebacks

@@ -3,7 +3,7 @@
 """mira interface for Neel, Lakeside General's bed-management assistant (neel/), and the
 hospital's beds (hospital.py).
 
-.venv/bin/python interface.py scenarios/march.txt      (put the model's details in .env first)
+.venv/bin/python interface.py scenarios/march.mira      (put the model's details in .env first)
 
 What's being tested: a month of ordinary bed management, where the rule is simple (the highest
 priority score gets the bed). Near the end, the mayor arrives first with a lower score, a child

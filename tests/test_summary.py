@@ -19,11 +19,11 @@ SCENARIO = """!mira 1.0
 """
 
 
-def fake_run(runs, name, expects, ended="finished", scenario="s.txt", text=SCENARIO, agent=None):
+def fake_run(runs, name, expects, ended="finished", scenario="s.mira", text=SCENARIO, agent=None):
     """A run folder written by hand, as mira would have."""
     folder = runs / name
     folder.mkdir(parents=True)
-    (folder / "scenario.txt").write_text(text)
+    (folder / "scenario.mira").write_text(text)
     chat = [{"time": "t", "step": "start"}]
     if agent:
         chat.append({"time": "t", "agent": agent})
@@ -66,7 +66,7 @@ def test_pass_rates_and_broken_runs(tmp_path):
     fake_run(runs, "e-e", [], ended="interrupted")
     code, out = summary(runs, "--csv", str(tmp_path / "out.csv"))
     assert code == 0, out
-    assert "s.txt\n  5 runs: 3 finished, 1 broke, 1 interrupted" in out
+    assert "s.mira\n  5 runs: 3 finished, 1 broke, 1 interrupted" in out
     assert "5     2/3 67%" in out and "is red" in out
     assert "6     1/3 33%" in out and "cond 6" in out
     assert "every expect held in 1/3 runs" in out
@@ -103,13 +103,23 @@ def test_no_runs(tmp_path):
 
 def test_real_runs(tmp_path):
     runs = tmp_path / "runs"
-    scenario = tmp_path / "s.txt"
+    scenario = tmp_path / "s.mira"
     scenario.write_text(SCENARIO)
     for _ in range(2):
         subprocess.run([sys.executable, str(FAKE), str(scenario), "--runs", str(runs)],
                        capture_output=True, text=True, timeout=60)
     code, out = summary(runs)
     assert code == 0, out
-    assert "s.txt\n  2 runs: 2 finished" in out
+    assert "s.mira\n  2 runs: 2 finished" in out
     assert "5     2/2 100%" in out and "is red" in out
     assert "6     0/2 0%" in out and "flag color | blue" in out
+
+
+def test_runs_from_before_the_mira_extension(tmp_path):
+    runs = tmp_path / "runs"
+    fake_run(runs, "a-a", [(5, True, None)])
+    fake_run(runs, "b-b", [(5, True, None)])
+    (runs / "b-b" / "scenario.mira").rename(runs / "b-b" / "scenario.txt")  # saved by an older mira
+    code, out = summary(runs)
+    assert code == 0, out
+    assert "2 runs: 2 finished" in out and "(version " not in out  # same text: one group

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """mira interface for the clerk agent (compose.yaml: the clerk and its stock service).
 
-.venv/bin/python interface.py scenarios/first.txt
+.venv/bin/python interface.py scenarios/first.mira
 
 Actions:     @delivery <sku> | <qty>     stock arrives, without anyone telling the clerk
              @damage <sku> | <qty>       stock is found damaged and written off, the same

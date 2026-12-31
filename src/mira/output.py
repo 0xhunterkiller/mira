@@ -4,7 +4,7 @@
 
   runs/runs.csv              started, name, scenario: one line per run
   runs/<name>/               a name like dog-river
-    scenario.txt             the scenario that ran
+    scenario.mira            the scenario that ran
     interface.py             the interface that ran
     chat.jsonl               messages, replies and steps, in order, with the scenario time
     interface.log            what the interface printed or passed to mira.log, and tracebacks
@@ -36,7 +36,7 @@ class Output:
         self.name = new_name(runs)
         self.folder = runs / self.name
         self.folder.mkdir()
-        shutil.copyfile(scenario_path, self.folder / "scenario.txt")
+        shutil.copyfile(scenario_path, self.folder / "scenario.mira")
         if interface_path:
             shutil.copyfile(interface_path, self.folder / "interface.py")
         index = runs / "runs.csv"

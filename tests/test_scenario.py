@@ -26,7 +26,7 @@ def registry():
 @pytest.fixture
 def parse(tmp_path, registry):
     def go(text):
-        path = tmp_path / "s.txt"
+        path = tmp_path / "s.mira"
         path.write_text(text)
         return read(path, registry)
     return go
@@ -94,7 +94,7 @@ def test_time_in_branches(parse):
 
 
 def test_byte_order_mark(tmp_path, registry):
-    path = tmp_path / "bom.txt"
+    path = tmp_path / "bom.mira"
     path.write_text(START + "Priya: hi\n", encoding="utf-8-sig")
     assert read(path, registry).steps == [Message(4, "Priya", "hi")]
 
@@ -256,10 +256,10 @@ def test_language_errors(parse, text, error):
 
 
 def test_language_with_a_tab_or_a_byte_order_mark(tmp_path, registry):
-    tab = tmp_path / "tab.txt"
+    tab = tmp_path / "tab.mira"
     tab.write_text("!mira\t1.0\n" + START)
     assert read(tab, registry).language == "1.0"
-    bom = tmp_path / "bom.txt"  # some editors put this invisible mark at the very start of a file
+    bom = tmp_path / "bom.mira"  # some editors put this invisible mark at the very start of a file
     bom.write_bytes(b"\xef\xbb\xbf" + ("!mira 1.0\n" + START).encode())
     assert read(bom, registry).language == "1.0"
 

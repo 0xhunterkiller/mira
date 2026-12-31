@@ -31,7 +31,7 @@ def tick(now): ...
 mira.run()
 ```
 
-Run it with a scenario: `python3 interface.py scenario.txt`. See [Running and runs](running.md).
+Run it with a scenario: `python3 interface.py scenario.mira`. See [Running and runs](running.md).
 
 ## Actions, conditions and templates
 

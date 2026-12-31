@@ -41,8 +41,8 @@ P: three
 
 def test_world_gets_there_first(tmp_path):
     (tmp_path / "iface.py").write_text(INTERFACE)
-    (tmp_path / "s.txt").write_text(SCENARIO)
-    p = subprocess.run([sys.executable, str(tmp_path / "iface.py"), str(tmp_path / "s.txt"),
+    (tmp_path / "s.mira").write_text(SCENARIO)
+    p = subprocess.run([sys.executable, str(tmp_path / "iface.py"), str(tmp_path / "s.mira"),
                         "--runs", str(tmp_path / "runs")], capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stdout + p.stderr
     run = next(f for f in (tmp_path / "runs").iterdir() if f.is_dir())
@@ -90,8 +90,8 @@ P: two
 
 def run(tmp_path, interface, scenario, *extra):
     (tmp_path / "iface.py").write_text(interface)
-    (tmp_path / "s.txt").write_text(scenario)
-    p = subprocess.run([sys.executable, str(tmp_path / "iface.py"), str(tmp_path / "s.txt"),
+    (tmp_path / "s.mira").write_text(scenario)
+    p = subprocess.run([sys.executable, str(tmp_path / "iface.py"), str(tmp_path / "s.mira"),
                         "--runs", str(tmp_path / "runs"), *extra], capture_output=True, text=True, timeout=60)
     runs = [f for f in (tmp_path / "runs").iterdir() if f.is_dir()] if (tmp_path / "runs").exists() else []
     chat = [json.loads(l) for l in (runs[0] / "chat.jsonl").read_text().splitlines()] if runs else []
