@@ -5,13 +5,14 @@
 An interface file is the program. Run it with a scenario:
 
 ```bash
-python3 interface.py scenario.txt [--check] [--runs DIR]
+python3 interface.py scenario.txt [--check] [--runs DIR] [--repeat N]
 ```
 
 | Option | |
 |---|---|
 | `--check` | only check the scenario against the interface, don't run it |
 | `--runs DIR` | where to save runs. The default is `runs/` next to the interface file |
+| `--repeat N` | run the scenario N times, one after another. Each run gets its own folder and name, as if you had started it N times |
 
 While it runs, mira shows each message, reply and step with the scenario time:
 
@@ -34,6 +35,25 @@ Messages the agent sent to other people (`Reply.sent`) show as `→ Name: text`,
 | 130 | interrupted with Ctrl-C |
 
 So a scenario can be part of a script or CI job: a non-zero code means something needs a look.
+
+## Repeating a run
+
+An agent built on a model rarely does the same thing twice, so one run says little about how
+often it does something. `--repeat N` runs the scenario N times in a row:
+
+```bash
+python3 interface.py scenario.txt --repeat 10
+```
+
+Each run is an ordinary run, with its own folder and line in `runs.csv`; its `start` step in
+`chat.jsonl` has `repeat`, like `[3, 10]` for the third of ten. A run that breaks doesn't stop
+the next one. At the end, mira lists how each run ended, and exits with the worst code of them
+all: 1 if any run broke, else 2 if any `!expect` failed, else 0. Ctrl-C stops the run in progress
+and the ones after it.
+
+Runs follow each other in one process, so the interface's `reset` hook is what makes each one
+start clean, as it already does at the start and end of every run. Keep anything a run changes,
+like a world held in module variables, where `reset` puts it back.
 
 ## What a run saves
 
@@ -62,7 +82,7 @@ in ISO format. The rest depends on what it records:
 | a message to the agent | `from`, `to` (`"agent"`), `text` |
 | the agent's reply | `from` (`"agent"`), `to`, `text` (`null` for no reply), and `thinking`, `tool_calls`, `meta` when the reply had them |
 | a message the agent sent someone else | `from` (`"agent"`), `to`, `text` |
-| a step | `step`: the line as it ran, like <code>"@delivery bread &#124; 20"</code> or `"!later 2h"`. `"start"` and `"end"` mark the run's edges; `"start"` also has `language`, the scenario language version the run used, like `"1.1"`, and `clock`, `"realtime"` or `"stepped"` |
+| a step | `step`: the line as it ran, like <code>"@delivery bread &#124; 20"</code> or `"!later 2h"`. `"start"` and `"end"` mark the run's edges; `"start"` also has `language`, the scenario language version the run used, like `"1.1"`, and `clock`, `"realtime"` or `"stepped"`, and under `--repeat`, `repeat`: `[n, N]` |
 | an `!if` | `step`, and `result`: whether its first branch ran |
 | an `!expect` | `step`, `expect` (`true` or `false`), `line`, and `label` if it has one |
 | a warning | `warning`, like a `!time` that had already passed, or a scenario without `!mira` |

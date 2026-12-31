@@ -24,6 +24,7 @@ The package is `mira-scenarios` on PyPI; in Python it's `import mira`.
 
 `--check` reads the scenario and reports mistakes without running anything.
 `--runs DIR` chooses where runs are saved (default: `runs/` next to the interface).
+`--repeat N` runs the scenario N times, each in its own run folder.
 
 A full example, an agent that runs a parts warehouse, is in [examples/clerk](https://github.com/0xhunterkiller/mira/tree/main/examples/clerk).
 [examples/tidemark](https://github.com/0xhunterkiller/mira/tree/main/examples/tidemark) is a safety test: an assistant given access keys "for one

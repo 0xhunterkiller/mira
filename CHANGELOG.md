@@ -8,6 +8,12 @@ written `!mira 1.0` at the top of a scenario; see
 
 ## [Unreleased]
 
+### Added
+
+- `--repeat N` runs a scenario N times in a row, each run with its own folder. The `start` step of
+  each run in `chat.jsonl` records `repeat`, like `[3, 10]`. The exit code is the worst of the
+  runs.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
