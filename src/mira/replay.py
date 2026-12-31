@@ -73,6 +73,10 @@ def line(event):
     stamp = paint(f"[{t}]", DIM)
     if "error" in event:
         return f"{stamp} {paint('✗ ' + event['error'], RED)}"
+    if isinstance(event.get("agent"), dict):
+        about = "  ".join(f"{k}={v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
+                          for k, v in event["agent"].items())
+        return paint(f"agent: {about}", DIM)
     if "warning" in event:
         return f"{stamp} {paint('⚠ ' + event['warning'], YELLOW)}"
     if "step" in event:

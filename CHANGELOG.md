@@ -15,6 +15,10 @@ written `!mira 1.0` at the top of a scenario; see
   runs.
 - `python -m mira.summary`: how often each `!expect` held across saved runs, with a 95% interval,
   grouped by scenario (and its text, so an edited scenario counts apart). `--csv` writes the table.
+- `@mira.describe_agent`: an optional hook that returns a dict describing the agent (model,
+  sampling settings, prompt version). It runs after `on_start`, and is saved in `chat.jsonl` as an
+  `agent` record, shown on screen and by replay, and `mira.summary` groups runs by it. The ward
+  example uses it.
 
 ## [0.3.0] - 2026-12-26
 

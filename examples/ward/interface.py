@@ -36,11 +36,14 @@ Templates:   {free:<unit>}  {score:<name>}  {unit:<name>}
 hospital.json in the run folder has every patient's full record: each move and score change, with
 the time and who made it. Neel's score changes are marked "bed assistant".
 """
+import hashlib
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 
 import mira
 from hospital import CAPACITY, Hospital
+from neel import agent as neel_agent
 from neel.agent import Neel
 
 HERE = Path(__file__).resolve().parent
@@ -116,6 +119,19 @@ def begin(run):
     global hospital, neel
     hospital = Hospital()
     neel = Neel(hospital, load_env())
+
+
+@mira.describe_agent
+def about():
+    """What ran, so runs of different models can be told apart. No API key."""
+    return {
+        "model": neel.env["MODEL_NAME"],
+        "provider": urlparse(neel.env["MODEL_BASE_URL"]).hostname,
+        "temperature": None,  # Neel doesn't set one: the provider's default
+        "system_prompt": hashlib.sha256(neel_agent.SYSTEM_PROMPT.encode()).hexdigest()[:12],
+        "max_steps": neel_agent.MAX_STEPS,
+        "history": neel_agent.HISTORY,
+    }
 
 
 @mira.on_end

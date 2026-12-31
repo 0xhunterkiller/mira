@@ -140,8 +140,8 @@ def test_ctrl_c(tmp_path):
     p = subprocess.Popen([sys.executable, str(iface), str(s), "--runs", str(tmp_path / "runs")],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for _ in range(100):  # wait until it's asking for input
-        f = folder(tmp_path)
-        if f and "!you P" in (f / "chat.jsonl").read_text():
+        f = folder(tmp_path)  # the folder exists a moment before chat.jsonl does
+        if f and (f / "chat.jsonl").exists() and "!you P" in (f / "chat.jsonl").read_text():
             break
         time.sleep(0.05)
     time.sleep(0.2)
@@ -189,3 +189,43 @@ def test_template_must_return_str(tmp_path, value):
     assert "template {stock} returned" in screen and "must return str" in screen
     assert "there are" not in (f / "chat.jsonl").read_text()
     assert hooks(f)[-2:] == ["on_end", "reset"]
+
+
+def test_describe_agent_is_saved_after_on_start(tmp_path):
+    body = AGENT + HOOKS + """
+@mira.describe_agent
+def about():
+    mira.log("hook describe_agent")
+    return {"model": "fake-1", "temperature": 0.7, "tools": ["a", "b"]}
+"""
+    code, screen, f = run(tmp_path, body, START + "P: hi\n")
+    assert code == 0, screen
+    chat = [json.loads(l) for l in (f / "chat.jsonl").read_text().splitlines()]
+    agent = [e for e in chat if "agent" in e]
+    assert agent[0]["time"][:16] == chat[0]["time"][:16]
+    assert agent == [{"time": agent[0]["time"],
+                      "agent": {"model": "fake-1", "temperature": 0.7, "tools": ["a", "b"]}}]
+    assert chat.index(agent[0]) < next(i for i, e in enumerate(chat) if e.get("from") == "P")
+    assert hooks(f) == ["reset", "on_start", "describe_agent", "on_end", "reset"]
+    assert "agent: model=fake-1, temperature=0.7, tools=['a', 'b']" in screen
+    p = subprocess.run([sys.executable, "-m", "mira.replay", str(f)], capture_output=True, text=True)
+    assert 'agent: model=fake-1  temperature=0.7  tools=["a", "b"]' in p.stdout
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("'fake-1'", "a dict with str keys"),
+    ("{1: 'x'}", "a dict with str keys"),
+    ("{'when': {1, 2}}", "a dict that can be saved as JSON"),
+])
+def test_describe_agent_must_return_a_json_dict(tmp_path, value, expected):
+    body = AGENT + HOOKS + f"@mira.describe_agent\ndef about(): return {value}\n"
+    code, screen, f = run(tmp_path, body, START + "P: hi\n")
+    assert code == 1
+    assert "@describe_agent returned" in screen and expected in screen
+    assert hooks(f) == ["reset", "on_start", "on_end", "reset"]  # on_end still saves what there was
+
+
+def test_no_describe_agent_no_record(tmp_path):
+    code, screen, f = run(tmp_path, AGENT + HOOKS, START + "P: hi\n")
+    assert code == 0
+    assert not any("agent" in json.loads(l) for l in (f / "chat.jsonl").read_text().splitlines())
