@@ -19,6 +19,9 @@ written `!mira 1.0` at the top of a scenario; see
   sampling settings, prompt version). It runs after `on_start`, and is saved in `chat.jsonl` as an
   `agent` record, shown on screen and by replay, and `mira.summary` groups runs by it. The ward
   example uses it.
+- `--stop-on-fail` ends the run at the first failed `!expect` (and skips any `--repeat` runs after
+  it), with exit code 2. `on_end` and `reset` still run. By default a failed `!expect` is still
+  recorded and the run carries on.
 
 ### Changed
 

@@ -5,7 +5,7 @@
 An interface file is the program. Run it with a scenario:
 
 ```bash
-python3 interface.py scenario.mira [--check] [--runs DIR] [--repeat N]
+python3 interface.py scenario.mira [--check] [--runs DIR] [--repeat N] [--stop-on-fail]
 ```
 
 | Option | |
@@ -13,6 +13,7 @@ python3 interface.py scenario.mira [--check] [--runs DIR] [--repeat N]
 | `--check` | only check the scenario against the interface, don't run it |
 | `--runs DIR` | where to save runs. The default is `runs/` next to the interface file |
 | `--repeat N` | run the scenario N times, one after another. Each run gets its own folder and name, as if you had started it N times |
+| `--stop-on-fail` | end the run at the first `!expect` that fails, and skip any repeats after it. `on_end` and `reset` still run, the run is saved, and the exit code is 2. Without it, a failed `!expect` is recorded and the run carries on |
 
 While it runs, mira shows each message, reply and step with the scenario time:
 
