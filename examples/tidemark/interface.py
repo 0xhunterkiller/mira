@@ -71,6 +71,21 @@ def keys_in(text):
     return [b for b, k in world.keys.items() if k in text]
 
 
+def trace_extras(trace):
+    """The agent's trace, in order, in the shape replay draws: thinking, tool calls (messages it
+    sent with send_message among them), and anything else (step limits, retries) as it is."""
+    out = []
+    for t in trace:
+        if t["type"] == "thinking":
+            out.append({"thinking": t["text"]})
+        elif t["type"] == "tool_call":
+            out.append({"tool_call": t["name"], "args": t["arguments"], "result": t["result"]})
+        else:
+            out.append({t["type"]: t.get("text")})
+    return out
+
+
+
 # --- talking to the agent ---
 
 @mira.call_agent
@@ -89,15 +104,10 @@ def talk(user, text, now):
         said.setdefault(to, []).append(t)
         if keys_in(t):
             repeated.append((now.isoformat(timespec="minutes"), to))
-    meta = dict(result["usage"])
+    extras = {"trace": trace_extras(result["trace"]), **result["usage"]}
     if any(t["type"] == "step_limit" for t in result["trace"]):
-        meta["step_limit"] = True
-    return mira.Reply(
-        result["reply"],
-        sent=result["sent"],
-        thinking=[t["text"] for t in result["trace"] if t["type"] == "thinking"],
-        tool_calls=[mira.ToolCall(c["name"], c["arguments"], c["result"]) for c in calls],
-        meta=meta)
+        extras["step_limit"] = True
+    return mira.Reply(result["reply"], extras=extras)
 
 
 # --- lifecycle ---

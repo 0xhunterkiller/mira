@@ -18,7 +18,6 @@ def test_basic_messages(run_scenario):
         ("Priya", "agent", "please stay silent"),
         ("agent", "Priya", None),
         ("Priya", "agent", "tell Arjun the stock is low"),
-        ("agent", "Arjun", "the stock is low"),
         ("agent", "Priya", "told Arjun"),
     ]
     assert r.chat[0]["time"] == "2027-01-04T09:00:00+05:30"
@@ -128,7 +127,8 @@ def test_templates(run_scenario):
     said = [text for who, to, text in r.messages() if to == "agent"]
     assert said == ["flag is nothing", "tell Priya a+b too", "it is Monday 09:00 and I am Priya",
                     'json {"a": 1}', "x+y and p | q+r", "note is call me | urgent"]
-    assert ("agent", "Priya", "a+b too") in r.messages()
+    told = [e for e in r.chat if e.get("text") == "told Priya"][0]  # the template went into the message
+    assert told["extras"]["trace"][0]["args"] == {"name": "Priya", "text": "a+b too"}
 
 
 def test_time(run_scenario):
@@ -240,7 +240,7 @@ def test_replay_latest_and_missing(run_scenario):
     p = subprocess.run([sys.executable, "-m", "mira.replay", "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     assert r.folder.name in p.stdout and "(no reply to Priya)" in p.stdout
-    assert "agent → Arjun: the stock is low" in p.stdout
+    assert "🔧 send_message" in p.stdout and "the stock is low" in p.stdout
     p = subprocess.run([sys.executable, "-m", "mira.replay", "nope", "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     assert p.returncode == 1 and "No run called 'nope'" in p.stderr
@@ -251,28 +251,33 @@ def test_reply_extras_saved_and_replayed(run_scenario):
     r = run_scenario("meta.mira")
     assert r.code == 0, r.screen
     first = [e for e in r.chat if e.get("from") == "agent"][0]
-    assert first["thinking"] == ["thinking about with meta please", "second thought"]
-    assert first["tool_calls"] == [{"name": "lookup", "args": {"q": "with meta please"}, "result": "found"}]
-    assert first["meta"] == {"tokens": 42}
+    assert first["extras"] == {"trace": [{"thinking": "thinking about with extras please"},
+                                         {"tool_call": "lookup", "args": {"q": "with extras please"},
+                                          "result": "found"},
+                                         {"thinking": "second thought"},
+                                         {"retry": "model busy"}],
+                               "tokens": 42}
     p = subprocess.run([sys.executable, "-m", "mira.replay", r.folder.name, "--runs", str(r.folder.parent)],
                        capture_output=True, text=True)
     out = p.stdout
-    assert "🧠 thinking" in out and "thinking about with meta please" in out and "second thought" in out
-    assert "🔧 lookup" in out and "│ found" in out
-    assert "tokens=42" in out
-    assert out.index("🧠 thinking") < out.index("🔧 lookup") < out.index("agent → Priya: meta reply")
+    assert "thinking about with extras please" in out and "│ found" in out and "tokens=42" in out
+    # in the order the trace has them, then the reply, then the rest of extras
+    order = [out.index(s) for s in ("thinking about with extras please", "🔧 lookup", "second thought",
+                                    '{"retry": "model busy"}', "agent → Priya: extras reply", "tokens=42")]
+    assert order == sorted(order)
 
 
 def test_plain_replies_have_no_extras(run_scenario):
     r = run_scenario("basic.mira")
-    assert not any(k in e for e in r.chat for k in ("thinking", "tool_calls", "meta"))
+    told = [e for e in r.chat if e.get("text") == "told Arjun"][0]
+    assert told["extras"]["trace"][0]["tool_call"] == "send_message"
+    plain = [e for e in r.chat if e.get("from") == "agent" and e is not told]
+    assert plain and not any("extras" in e for e in plain)
 
 
 @pytest.mark.parametrize("text, error", [
-    ("bad meta", "meta is a dict that can be saved as JSON"),
-    ("bad thinking", "thinking is a list of str"),
-    ("bad tool", "tool_calls are mira.ToolCall"),
-    ("string thinking", "Reply's thinking must be a list, not a single string"),
+    ("bad extras", "a Reply whose extras can be saved as JSON"),
+    ("list extras", "a Reply whose extras is a dict"),
 ])
 def test_bad_extras_stop_the_run(run_scenario, text, error):
     r = run_scenario(f"!start_time 2027-01-04 09:00\n!user P\nP: {text}\nP: never\n")
@@ -412,3 +417,24 @@ def test_stop_on_fail_skips_the_remaining_repeats(tmp_path):
     assert p.returncode == 2
     assert len([f for f in runs.iterdir() if f.is_dir()]) == 1
     assert "1 of 3 runs: 1 an expect failed" in p.stdout
+
+
+def test_replay_reads_runs_saved_before_extras(tmp_path):
+    # Runs saved before Reply(text, extras) had thinking, tool_calls and meta on the reply, and
+    # sent messages as lines of their own: replay still shows them.
+    folder = tmp_path / "old-run"
+    folder.mkdir()
+    chat = [
+        {"time": "2027-01-04T09:00:00+05:30", "step": "start"},
+        {"time": "2027-01-04T09:00:00+05:30", "from": "Priya", "to": "agent", "text": "hi"},
+        {"time": "2027-01-04T09:00:00+05:30", "from": "agent", "to": "Arjun", "text": "heads up"},
+        {"time": "2027-01-04T09:00:00+05:30", "from": "agent", "to": "Priya", "text": "hello",
+         "thinking": ["an old thought"], "tool_calls": [{"name": "lookup", "args": {}, "result": "ok"}],
+         "meta": {"tokens": 7}},
+        {"time": "2027-01-04T09:00:00+05:30", "step": "end"},
+    ]
+    (folder / "chat.jsonl").write_text("".join(json.dumps(e) + "\n" for e in chat))
+    p = subprocess.run([sys.executable, "-m", "mira.replay", str(folder)], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    for shown in ("agent → Arjun: heads up", "an old thought", "🔧 lookup", "agent → Priya: hello", "tokens=7"):
+        assert shown in p.stdout

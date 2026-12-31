@@ -7,38 +7,18 @@ import re
 HOOKS = ("call_agent", "reset", "on_start", "on_end", "on_time", "describe_agent")
 
 
-class ToolCall:
-    """One tool call the agent made, for Reply(tool_calls=[...]). args and result must be
-    something that can be saved as JSON."""
-
-    def __init__(self, name, args=None, result=None):
-        self.name = name
-        self.args = args
-        self.result = result
-
-
 class Reply:
-    """What call_agent can return instead of a plain string. All but text are optional.
-    text:       the reply (None for no reply)
-    sent:       messages the agent sent to other users, as (to, text)
-    thinking:   the agent's thoughts, as a list of strings
-    tool_calls: the tools it used, as a list of ToolCall
-    meta:       anything else worth keeping, as a dict that can be saved as JSON (tokens, model...)
-    All of it is saved with the reply in chat.jsonl and shown by replay."""
+    """What call_agent can return instead of a plain string.
+    text:   the reply to the sender (None for no reply)
+    extras: anything else about the turn, as a dict that can be saved as JSON, organised however
+            the interface likes: the agent's thinking, its tool calls, tokens, timings...
+    Both are saved with the reply in chat.jsonl. Replay shows extras["trace"] in order, if it's a
+    list of {"thinking": ...} and {"tool_call": name, "args": ..., "result": ...} items, and the
+    rest as JSON."""
 
-    def __init__(self, text=None, sent=(), thinking=(), tool_calls=(), meta=None):
-        for name, value in (("sent", sent), ("thinking", thinking), ("tool_calls", tool_calls)):
-            if isinstance(value, (str, bytes)):
-                raise TypeError(f"Reply's {name} must be a list, not a single string: {name}=[...]")
+    def __init__(self, text=None, extras=None):
         self.text = text
-        self.sent = list(sent)
-        for item in self.sent:
-            if not (isinstance(item, (tuple, list)) and len(item) == 2 and all(isinstance(x, str) for x in item)):
-                raise TypeError(f"Reply's sent must be (to, text) pairs of strings, not {item!r:.80}")
-        self.sent = [tuple(item) for item in self.sent]
-        self.thinking = list(thinking)
-        self.tool_calls = list(tool_calls)
-        self.meta = meta
+        self.extras = extras
 
 
 class Registry:

@@ -110,6 +110,6 @@ interface returned them. Add `--step` to go one line at a time.
 ## Next
 
 - Plug in your real agent: return its reply from `call_agent`, and use
-  [`mira.Reply`](interface.md#replies) to save its thinking and tool calls too.
+  [`mira.Reply`](interface.md#replies) with `extras` to save its thinking and tool calls too.
 - Learn the rest of the [scenario language](language.md): `!you`, `!else`, labels, templates and
   escaping.

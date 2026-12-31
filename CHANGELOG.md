@@ -25,6 +25,14 @@ written `!mira 1.0` at the top of a scenario; see
 
 ### Changed
 
+- **Breaking:** `mira.Reply` is now `Reply(text, extras=None)`. `extras` is any dict that can be
+  saved as JSON, organised however the interface likes, and saved as is with the reply in
+  `chat.jsonl`. `thinking`, `tool_calls`, `meta`, `sent` and `mira.ToolCall` are gone: they
+  described one kind of agent's internals, and kept thinking, tool calls and sent messages in
+  separate lists, which lost their order. A message the agent sends someone is one of its tool
+  calls. Replay draws `extras["trace"]` in order (`{"thinking": ...}`, `{"tool_call": ...}`) and
+  still reads runs saved before. The examples use the new shape.
+  ([#27](https://github.com/0xhunterkiller/mira/issues/27))
 - `@mira.call_agent` is needed only when the scenario sends the agent a message (`Name: text` or
   `!you`, in any branch). A scenario of only actions, checks and time runs without one, to test a
   world or simulation on its own. With messages and no `call_agent`, mira names the first such

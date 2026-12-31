@@ -34,8 +34,8 @@ on their first line, like  !mira 1.0
 """
 from .engine import log, now, run
 from .scenario import LANGUAGE_VERSION
-from .registry import (Reply, ToolCall, action, call_agent, condition, describe_agent, on_end, on_start,
+from .registry import (Reply, action, call_agent, condition, describe_agent, on_end, on_start,
                        on_time, reset, template)
 
-__all__ = ["run", "now", "log", "Reply", "ToolCall", "action", "condition", "template",
+__all__ = ["run", "now", "log", "Reply", "action", "condition", "template",
            "call_agent", "reset", "on_start", "on_end", "on_time", "describe_agent", "LANGUAGE_VERSION"]

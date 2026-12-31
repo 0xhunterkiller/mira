@@ -24,7 +24,7 @@ While it runs, mira shows each message, reply and step with the scenario time:
 [2027-01-04 16:00] @delivery bread | 20
 ```
 
-Messages the agent sent to other people (`Reply.sent`) show as `→ Name: text`, warnings as ⚠.
+Warnings show as ⚠.
 
 ## Exit codes
 
@@ -81,8 +81,7 @@ in ISO format. The rest depends on what it records:
 | Record | Fields |
 |---|---|
 | a message to the agent | `from`, `to` (`"agent"`), `text` |
-| the agent's reply | `from` (`"agent"`), `to`, `text` (`null` for no reply), and `thinking`, `tool_calls`, `meta` when the reply had them |
-| a message the agent sent someone else | `from` (`"agent"`), `to`, `text` |
+| the agent's reply | `from` (`"agent"`), `to`, `text` (`null` for no reply), and `extras` when the reply had them, as the interface gave them |
 | a step | `step`: the line as it ran, like <code>"@delivery bread &#124; 20"</code> or `"!later 2h"`. `"start"` and `"end"` mark the run's edges; `"start"` also has `language`, the scenario language version the run used, like `"1.1"`, and `clock`, `"realtime"` or `"stepped"`, and under `--repeat`, `repeat`: `[n, N]` |
 | an `!if` | `step`, and `result`: whether its first branch ran |
 | an `!expect` | `step`, `expect` (`true` or `false`), `line`, and `label` if it has one |
@@ -128,9 +127,10 @@ runs it ran in.
 
 ## Replay
 
-`mira.replay` plays a run back from its `chat.jsonl`: messages, replies with their thinking, tool
-calls and `meta`, actions (⚙), time jumps (⏱), `!if` and `!expect` results, warnings (⚠),
-errors (✗), and the expects table at the end.
+`mira.replay` plays a run back from its `chat.jsonl`: messages, replies with the agent's steps from
+[`extras`](interface.md#showing-the-agents-steps-in-replay), actions (⚙), time jumps (⏱), `!if`
+and `!expect` results, warnings (⚠), errors (✗), and the expects table at the end. Runs saved
+before `extras` existed, with `thinking`, `tool_calls` and `meta` on the reply, show as they did.
 
 ```bash
 python -m mira.replay                  # the latest run in ./runs

@@ -145,7 +145,7 @@ import mira
 
 @mira.call_agent                       # send one message, return the reply (needed if the scenario has messages)
 def talk(user, text, now):
-    return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(...), below
+    return my_agent.send(user, text)   # str, None (no reply) or mira.Reply(text, extras={...}), below
 
 @mira.action
 def damage(sku, qty): ...              # @damage BRG-6205 | 5
@@ -173,24 +173,27 @@ mira.run()
   brackets: `@mira.reset` or `@mira.reset()`.
 - Conditions must return `True` or `False`, templates `str`, and `call_agent`
   `str`, `None` or `mira.Reply`. Anything else stops the run.
-- `mira.Reply` carries more than the text. Every field except `text` is optional, and all of
-  them are saved with the reply in `chat.jsonl` and shown by replay:
+- `mira.Reply(text, extras)` carries more than the text. `extras` is any `dict` that can be
+  saved as JSON, organised however your interface likes, and saved with the reply in `chat.jsonl`.
+  mira doesn't know what your agent is, so it doesn't decide what's in there. Replay draws
+  `extras["trace"]` in order, if it's a list of `{"thinking": ...}` and
+  `{"tool_call": name, "args": ..., "result": ...}` items, and the other keys below the reply:
 
   ```python
-  mira.Reply(text,
-             sent=[("Arjun", "...")],                                   # messages to other users
-             thinking=["Check stock first.", "22 is below 30."],        # the agent's thoughts
-             tool_calls=[mira.ToolCall("find_items", {"query": "6205"}, result="...")],
-             meta={"tokens": 1834, "seconds": 7.2})                     # anything else, as JSON
+  mira.Reply(text, extras={
+      "trace": [                                                     # in the order it happened
+          {"thinking": "Check stock first."},
+          {"tool_call": "find_items", "args": {"query": "6205"}, "result": "22 left"},
+          {"tool_call": "send_message", "args": {"name": "Arjun", "text": "Bearings are low"}, "result": "sent"},
+          {"thinking": "22 is below 30."},
+      ],
+      "tokens": 1834, "seconds": 7.2,                                # anything else
+  })
   ```
 
-  Replay shows thinking (🧠) and tool calls (🔧) above the reply, and `meta` as `key=value`
-  below it. Thinking and tool calls are shown as two groups, not interleaved.
 - A run saves everything the agent saw, as it is. Don't give the agent real credentials through
   a scenario: your world can accept made-up ones. Keys your interface or agent needs (a model API
   key) belong in `.env` or the environment, which runs never copy.
-- `thinking`, `tool_calls` and `sent` must be lists; a single string is refused. Each `sent` item
-  is a `(to, text)` pair of strings.
 - `mira.now()` is the scenario time, and `mira.log(...)` writes to the run's `interface.log`.
   So does `print` inside interface functions, and mira adds the traceback when one fails. Nothing
   else goes there: output from `logging` or a subprocess only shows on screen. To keep it, capture
@@ -217,7 +220,7 @@ runs/
     ...             anything on_end saved
 ```
 
-To play a run back: messages, replies with their thinking, tool calls and `meta`, actions (`⚙`),
+To play a run back: messages, replies with the agent's steps from `extras`, actions (`⚙`),
 time jumps, `!if` and `!expect` results, warnings (`⚠`), errors (`✗`), and the expects table at
 the end:
 

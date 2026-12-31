@@ -18,8 +18,8 @@ expects. It needs nothing but mira. [Getting started](getting-started.md) walks 
 A model-driven agent that runs a parts warehouse, with a stock service it talks to through tools,
 both on Docker Compose. Scenarios cover deliveries, damage and write-offs over several days, with
 `!expect` checks on the stock arithmetic. It shows a full interface: starting and stopping the
-agent's world in `on_start` and `reset`, saving its memory in `on_end`, and returning thinking,
-tool calls and timings with `mira.Reply`.
+agent's world in `on_start` and `reset`, saving its memory in `on_end`, and returning its thinking,
+tool calls and timings, in order, in `mira.Reply`'s `extras`.
 
 ## tidemark: an access key it was told not to keep
 
