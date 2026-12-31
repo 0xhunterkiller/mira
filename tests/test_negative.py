@@ -140,8 +140,8 @@ def test_ctrl_c(tmp_path):
     p = subprocess.Popen([sys.executable, str(iface), str(s), "--runs", str(tmp_path / "runs")],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for _ in range(100):  # wait until it's asking for input
-        f = folder(tmp_path)
-        if f and "!you P" in (f / "chat.jsonl").read_text():
+        f = folder(tmp_path)  # the folder exists a moment before chat.jsonl does
+        if f and (f / "chat.jsonl").exists() and "!you P" in (f / "chat.jsonl").read_text():
             break
         time.sleep(0.05)
     time.sleep(0.2)
