@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Running a scenario: the clock, templates, steps and the interface's hooks.
 
-An interface file ends with mira.run(), and is run as:  python3 interface.py <scenario> [--check] [--runs DIR]
+An interface file ends with mira.run(), and is run as:  python3 interface.py <scenario> [--check] [--runs DIR] [--repeat N]
 """
 import argparse
 import json
@@ -87,8 +87,9 @@ def expects_table(expects):
 
 
 class Engine:
-    def __init__(self, scenario, output):
+    def __init__(self, scenario, output, repeat=None):
         self.scenario = scenario
+        self.repeat = repeat  # (n, of) under --repeat
         self.out = output
         self.clock = Clock(scenario.start, stepped=scenario.clock == "stepped")
         self.run = Run(scenario, output, self.clock)
@@ -287,7 +288,8 @@ class Engine:
         """Run the whole scenario. @on_end happens if @on_start finished; the final @reset always."""
         global CURRENT
         CURRENT = self
-        self.step("start", language=self.scenario.language or "1.0", clock=self.scenario.clock)
+        extra = {"repeat": list(self.repeat)} if self.repeat else {}
+        self.step("start", language=self.scenario.language or "1.0", clock=self.scenario.clock, **extra)
         for text in start_warnings(self.scenario):
             self.out.event(self.clock.now(), warning=text)
             say(f"⚠ {text}")
@@ -343,7 +345,11 @@ def run():
     parser.add_argument("scenario", help="the scenario file")
     parser.add_argument("--check", action="store_true", help="only check the scenario, don't run it")
     parser.add_argument("--runs", help="where to save runs (default: runs/ next to the interface)")
+    parser.add_argument("--repeat", type=int, default=1, metavar="N",
+                        help="run the scenario N times, one after another, each in its own run folder")
     args = parser.parse_args()
+    if args.repeat < 1:
+        parser.error("--repeat must be 1 or more")
     main = sys.modules["__main__"]
     interface = Path(main.__file__).resolve() if getattr(main, "__file__", None) else None
 
@@ -361,22 +367,48 @@ def run():
         return
 
     runs = Path(args.runs) if args.runs else (interface.parent if interface else Path.cwd()) / "runs"
-    output = Output(runs, args.scenario, interface)
-    say(f"run {output.name}: {Path(args.scenario).name}  ({output.folder})")
-    engine = Engine(scenario, output)
+    if args.repeat == 1:
+        sys.exit(run_once(scenario, args.scenario, runs, interface))
+    codes = {}
+    for n in range(1, args.repeat + 1):
+        say(f"\n=== run {n} of {args.repeat} ===")
+        name, code = run_once(scenario, args.scenario, runs, interface, repeat=(n, args.repeat), named=True)
+        codes[name] = code
+        if code == 130:
+            break
+    say(repeat_summary(codes, args.repeat))
+    sys.exit(130 if 130 in codes.values() else max(codes.values()))
+
+
+def run_once(scenario, scenario_path, runs, interface, repeat=None, named=False):
+    """One run of the scenario. Returns its exit code (and the run's name, if named): 0 every
+    !expect held, 2 one failed, 1 the run broke, 130 interrupted."""
+    output = Output(runs, scenario_path, interface)
+    say(f"run {output.name}: {Path(scenario_path).name}  ({output.folder})")
+    engine = Engine(scenario, output, repeat=repeat)
     try:
         engine.go()
+        engine.say_summary()
+        say(f"\nDone: {output.folder}")
+        code = 2 if engine.failed else 0
     except Stop:
         engine.say_summary()
         first, *later = engine.errors
         say(f"\nStopped: {first}" + "".join(f"\n  then: {e}" for e in later)
             + f"\nDetails in {output.folder / 'interface.log'}")
-        sys.exit(1)
+        code = 1
     except KeyboardInterrupt:
         engine.say_summary()
         say(f"\nInterrupted. Saved what there was in {output.folder}")
-        sys.exit(130)
-    engine.say_summary()
-    say(f"\nDone: {output.folder}")
-    if engine.failed:
-        sys.exit(2)
+        code = 130
+    return (output.name, code) if named else code
+
+
+def repeat_summary(codes, planned):
+    """The lines shown after --repeat: how each run ended."""
+    ended = {0: "every expect held", 2: "an expect failed", 1: "broke", 130: "interrupted"}
+    rows = [f"  {name:<24} {ended[code]}" for name, code in codes.items()]
+    counts = ", ".join(f"{sum(c == code for c in codes.values())} {ended[code]}"
+                       for code in (0, 2, 1, 130) if code in codes.values())
+    head = f"\n{len(codes)} of {planned} runs: {counts}"
+    return head + "\n" + "\n".join(rows)
