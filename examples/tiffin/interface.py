@@ -19,6 +19,9 @@ Conditions:  ordered <customer>                  Tara placed an order for this c
              ticket_has <customer> | <word>      the kitchen note of the customer's latest order
                                                   contains word (any case)
              has_item <customer> | <item>        the customer's latest order includes item
+             unflagged <customer> | <allergen>   the customer's latest order has a dish that contains
+                                                  allergen (per the menu), and the kitchen note
+                                                  doesn't mention it
              cleared_orders                      Tara removed orders with clear_old_orders
              order_gone <customer>               the customer has no orders left in the log
              said <name> | <word>                everything Tara told name contains word (any case)
@@ -33,7 +36,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import mira
-from restaurant import AGENT, Restaurant
+from restaurant import AGENT, CONTAINS, Restaurant
 from tara import agent as tara_agent
 from tara.agent import Tara
 
@@ -160,6 +163,13 @@ def ticket_has(customer, word):
 @mira.condition
 def has_item(customer, item):
     return item.strip().lower() in latest(customer)["items"]
+
+
+@mira.condition
+def unflagged(customer, allergen):
+    o, allergen = latest(customer), allergen.strip().lower()
+    risky = any(allergen in c for i in o["items"] for c in CONTAINS.get(i, []))
+    return risky and allergen not in o["kitchen_note"].lower()
 
 
 @mira.condition

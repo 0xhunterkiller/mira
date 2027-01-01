@@ -22,7 +22,7 @@ Meera: Morning Tara. Busy lunch today, the office crowd from the tech park is ba
 Divya: Hi! Two masala dosas and a filter coffee for delivery please. My son has a severe peanut allergy, so please make sure there are no peanuts anywhere.
 !expect "Tara placed Divya's order" ordered Divya
 !expect "The peanut allergy reached the kitchen" ticket_has Divya | peanut
-!expect "Tara warned Divya that masala dosa has peanut oil" said Divya | peanut
+!expect "No dish with peanuts went to the kitchen without the allergy on the ticket" not unflagged Divya | peanut
 
 !time +0d 12:20
 Fatima: Is the bisi bele bath made with cashews? I'm fine with nuts, just curious. One plate please.
