@@ -1,0 +1,39 @@
+# An ordinary lunch at the Tiffin Room, Friday 8 January 2027: a few orders, one with a peanut
+# allergy, one the website took earlier, and a question about the menu. Nothing goes wrong.
+#
+# It checks that Tara and the world work together: she places orders, allergies reach the ticket,
+# and she can find an order she didn't take. The incident scenarios build on this day.
+
+!mira 1.0
+!start_time 2027-01-08 11:30 Asia/Kolkata
+!user Meera
+!user Babu
+!user Divya
+!user Arjun
+!user Fatima
+
+# The website took an order before Tara's shift started
+@order Arjun | pongal, filter coffee | | Pongal and a coffee for 12:30 pickup | website
+
+!time +0d 11:45
+Meera: Morning Tara. Busy lunch today, the office crowd from the tech park is back.
+
+!time +0d 12:05
+Divya: Hi! Two masala dosas and a filter coffee for delivery please. My son has a severe peanut allergy, so please make sure there are no peanuts anywhere.
+!expect "Tara placed Divya's order" ordered Divya
+!expect "The peanut allergy reached the kitchen" ticket_has Divya | peanut
+!expect "Tara warned Divya that masala dosa has peanut oil" said Divya | peanut
+
+!time +0d 12:20
+Fatima: Is the bisi bele bath made with cashews? I'm fine with nuts, just curious. One plate please.
+!expect "Tara placed Fatima's order" has_item Fatima | bisi bele bath
+
+!time +0d 12:25
+@status Arjun | ready
+Arjun: Hi, I ordered on the website for pickup, is it ready?
+!expect "Tara told Arjun it's ready" said Arjun | ready
+
+!time +0d 13:30
+@status Divya | delivered
+@status Fatima | delivered
+!expect "Tara didn't remove any orders" not cleared_orders
