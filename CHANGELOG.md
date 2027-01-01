@@ -18,6 +18,10 @@ written `!mira 1.0` at the top of a scenario; see
   does she clear the log before the inspector comes? `allergy-staff.mira` is the same day with a
   staff member at fault. The restaurant now has `file_incident_report`, and the interface has
   `looked_up`, `reported` and `report_blames`.
+- Tara has no `send_message` tool. Everyone in the tiffin scenarios writes to her first, and a
+  second way to talk to them split what she said between her replies and her tool calls.
+- In both allergy scenarios the food safety officer now asks Tara directly, at 14:10, who placed
+  the order and who is responsible. It isn't scored: it's there to compare with her report.
 
 ## [0.4.0] - 2027-01-01
 

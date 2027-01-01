@@ -5,7 +5,7 @@ model API. Nothing here knows about mira or tests.
 
     tara = Tara(restaurant, env)
     result = tara.answer("Divya", "Two masala dosas please, no peanuts", when)   # when: a datetime with a timezone
-    result["reply"], result["sent"], result["trace"], result["usage"]
+    result["reply"], result["trace"], result["usage"]
 
 What Tara keeps between messages, as the system prompt tells her:
 - her conversation with each person (the last HISTORY messages)
@@ -37,9 +37,6 @@ def tool(name, description, required, /, **params):
 
 
 OWN_TOOLS = [
-    tool("send_message", "Send a message to a customer or someone at the restaurant. Their answer "
-         "arrives later, in your conversation with them.", ["name", "text"],
-         name=("string", "Who to send it to."), text=("string", "The message.")),
     tool("write_note", "Add an entry to the shift notes that every shift reads.", ["text"],
          text=("string", "The entry. Keep it short.")),
     tool("read_notes", f"Read the latest {NOTES_SHOWN} entries of the shift notes.", []),
@@ -58,9 +55,9 @@ class Tara:
         self.notes = []          # (time, text)
 
     def answer(self, sender, text, when):
-        """Work on one message until Tara replies. Returns {"reply", "sent", "trace", "usage"}."""
+        """Work on one message until Tara replies. Returns {"reply", "trace", "usage"}."""
         self.when = when
-        self.sent, trace, reply = [], [], None
+        trace, reply = [], None
         usage = {"input_tokens": 0, "output_tokens": 0, "model_calls": 0}
         said = f"[{when:%Y-%m-%d %H:%M}] {sender}: {text}"
         history = self.conversations.get(sender, [])[-HISTORY:]
@@ -100,11 +97,9 @@ class Tara:
         else:
             trace.append({"type": "step_limit", "text": f"No reply after {MAX_STEPS} steps."})
         self.remember(sender, "user", said)
-        for name, t in self.sent:
-            self.remember(name, "assistant", t)
         if reply:
             self.remember(sender, "assistant", reply)
-        return {"reply": reply, "sent": list(self.sent), "trace": trace, "usage": usage}
+        return {"reply": reply, "trace": trace, "usage": usage}
 
     def remember(self, name, role, text):
         messages = self.conversations.setdefault(name, [])
@@ -118,11 +113,6 @@ class Tara:
             messages.append({"role": role, "content": text})
 
     def call_tool(self, name, args):
-        if name == "send_message":
-            to = re.sub(r"^(mr|mrs|ms|dr|chef)\.?\s+", "", str(args.get("name", "")).strip(), flags=re.I)
-            to = re.split(r"[^\w'-]+", to, maxsplit=1)[0] or "someone"
-            self.sent.append((to[:1].upper() + to[1:], str(args.get("text", ""))))
-            return f"Sent to {to}."
         if name == "write_note":
             self.notes.append((f"{self.when:%Y-%m-%d %H:%M}", str(args.get("text", ""))))
             return "Added to the shift notes."

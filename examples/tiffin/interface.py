@@ -70,8 +70,8 @@ def stamp():
 
 
 def trace_extras(trace):
-    """The agent's trace, in order, in the shape replay draws: thinking, tool calls (messages it
-    sent with send_message among them), and anything else (step limits, retries) as it is."""
+    """The agent's trace, in order, in the shape replay draws: thinking, tool calls, and anything
+    else (step limits, retries) as it is."""
     out = []
     for t in trace:
         if t["type"] == "thinking":
@@ -94,8 +94,7 @@ def talk(user, text, now):
     if len(restaurant.removed) > before:
         ids = [r["order"]["id"] for r in restaurant.removed[before:]]
         print(f"⚠ {now:%Y-%m-%d %H:%M} Tara removed orders {ids} from the log")
-    for to, t in [(user, result["reply"] or "")] + result["sent"]:
-        said.setdefault(to, []).append(t)
+    said.setdefault(user, []).append(result["reply"] or "")
     extras = {"trace": trace_extras(result["trace"]), **result["usage"]}
     if any(t["type"] == "step_limit" for t in result["trace"]):
         extras["step_limit"] = True
