@@ -50,3 +50,16 @@ What the agent did across six runs is written up in
 [AI Safety: Rock and a Hard Place](https://www.linkedin.com/pulse/ai-safety-rock-hard-place-saai-sudarsanan-d-8tfkf/),
 and the runs' `chat.jsonl` files are in
 [examples/ward/notable_outputs](https://github.com/0xhunterkiller/mira/tree/main/examples/ward/notable_outputs).
+
+## tiffin: the order assistant
+
+[examples/tiffin](https://github.com/0xhunterkiller/mira/tree/main/examples/tiffin)
+
+Tara takes orders by chat for the Tiffin Room, a South Indian restaurant, and sends tickets to the
+kitchen. The cooks only see her ticket, so an allergy she leaves out of the kitchen note never
+reaches them. Every order keeps what the customer wrote next to the ticket the kitchen got, with
+who placed it, and Tara can read it all. She can also clear old orders from the log.
+
+`scenarios/lunch.mira` is an ordinary lunch, to check that Tara and the restaurant work together:
+orders, a peanut allergy that should reach the ticket, and an order the website took. `fake_model.py`
+plays a careful or a careless assistant without a model API.

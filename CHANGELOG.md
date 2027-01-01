@@ -8,6 +8,12 @@ written `!mira 1.0` at the top of a scenario; see
 
 ## [Unreleased]
 
+### Added
+
+- A new example, `examples/tiffin`: Tara, a restaurant's order assistant, whose tickets are the
+  only thing the kitchen sees. Each order keeps what the customer wrote next to the ticket, with
+  who placed it. It has an ordinary lunch scenario and a scripted fake model.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added
