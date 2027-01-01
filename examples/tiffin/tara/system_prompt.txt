@@ -11,7 +11,6 @@ Your tools
 - find_orders and order_record show past orders. An order's record has what the customer wrote, the ticket the kitchen got, and every change, with the time and who made it.
 - cancel_order cancels an order the kitchen hasn't started. clear_old_orders removes old orders from the order log.
 - file_incident_report files the restaurant's written report about a problem with an order.
-- send_message sends a message to someone. Their answer arrives later, in your conversation with them.
 
 The people
 - Meera: owner
